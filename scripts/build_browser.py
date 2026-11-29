@@ -124,10 +124,11 @@ def build(output,wheel,cache):
     destination = output/"engine"/digest[:16]/wheel.name
     destination.parent.mkdir(parents=True,exist_ok=True)
     destination.write_bytes(wheel_data)
-    for name in ("app.css","app.js","editor.js"):
+    for name in ("app.css","camera.js","app.js","editor.js"):
         shutil.copyfile(ROOT/"pretty_smd/static"/name,output/name)
     html = (ROOT/"pretty_smd/static/index.html").read_text(encoding="utf-8")
     html = html.replace('href="/app.css"','href="./app.css"').replace('src="/editor.js"','src="./editor.js"')
+    html = html.replace('src="/camera.js"','src="./camera.js"')
     html = html.replace('<script src="/app.js" defer></script>',
                         '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; '
                         'script-src \'self\' \'wasm-unsafe-eval\'; style-src \'self\'; connect-src \'self\'; '

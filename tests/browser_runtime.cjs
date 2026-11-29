@@ -7,6 +7,7 @@ const path = require("node:path");
 const http = require("node:http");
 const {spawnSync} = require("node:child_process");
 const playwright = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const {viewportChecks,pinch,geometry} = require("./browser_viewport.cjs");
 
 const site = path.resolve(process.argv[2] || "dist");
 let serving = site;
@@ -18,6 +19,7 @@ const types = {".js":"text/javascript",".html":"text/html",".css":"text/css",
   ".wasm":"application/wasm",".json":"application/json",".svg":"image/svg+xml"};
 let shell;
 let originDisconnected = false;
+let simulatedRelease = "";
 
 async function openServer() {
   const server = http.createServer(async (req,res) => {
@@ -28,7 +30,11 @@ async function openServer() {
     const abs = path.resolve(serving,file.endsWith("/") || !file ? file+"index.html" : file);
     if (!abs.startsWith(serving+path.sep)) {res.writeHead(404).end();return;}
     try {
-      const body = await fs.readFile(abs);
+      let body = await fs.readFile(abs);
+      if (simulatedRelease && file==="offline-manifest.js")
+        body = Buffer.concat([body,Buffer.from("\nself.PRETTY_OFFLINE.version += '-"+simulatedRelease+"';")]);
+      if (simulatedRelease && file==="camera.js")
+        body = Buffer.concat([body,Buffer.from("\nwindow.viewportRelease = '"+simulatedRelease+"';")]);
       const mime = types[path.extname(abs)] || "application/octet-stream";
       if (delay && /^(runtime|engine)\//.test(file)) await new Promise(resolve=>setTimeout(resolve,delay));
       res.writeHead(200,{"Content-Type":mime,"Content-Length":body.length});
@@ -186,8 +192,10 @@ async function responsive(browser) {
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       const before = await page.locator("#drawing").getAttribute("style");
       await page.locator("#zoom-in").tap();
+      await geometry(page);
       assert.notEqual(await page.locator("#drawing").getAttribute("style"),before);
       await page.locator("#fit").tap();
+      if (["chromium","edge"].includes(target)) await pinch(page);
       await page.screenshot({path:path.join(output,name+".png"),fullPage:true});
     } finally { await context.close(); }
   }
@@ -218,6 +226,42 @@ async function profile(browser) {
     }
   }
   await fs.writeFile(path.join(output,"startup.json"),JSON.stringify({browser:browser.version(),delay,samples},null,2));
+}
+
+async function cacheUpdate(browser) {
+  const context=await browser.newContext();
+  try {
+    simulatedRelease="previous";
+    const oldPage=await context.newPage();
+    await oldPage.goto(shell+"?case=linear");
+    await oldPage.locator("#offline-download").click();
+    await oldPage.waitForFunction(()=>navigator.serviceWorker.controller,{},{timeout:90000});
+    assert.equal(await oldPage.evaluate(()=>window.viewportRelease),"previous");
+    simulatedRelease="current";
+    await oldPage.evaluate(async()=>{ await (await navigator.serviceWorker.getRegistration()).update(); });
+    await oldPage.waitForFunction(async()=>(await navigator.serviceWorker.getRegistration()).waiting?.state==="installed",
+      {},{timeout:90000});
+    // Existing tabs keep a complete old asset set until they close.
+    assert.equal(await oldPage.evaluate(()=>window.viewportRelease),"previous");
+    await oldPage.close();
+    const next=await context.newPage();
+    await next.goto(shell+"?case=linear");
+    await next.waitForFunction(async()=>{
+      const names=await caches.keys();
+      return navigator.serviceWorker.controller && names.some(name=>name.endsWith("-current")) &&
+        !names.some(name=>name.endsWith("-previous"));
+    });
+    originDisconnected=true;
+    await next.reload();
+    assert.equal(await next.evaluate(()=>window.viewportRelease),"current");
+    await next.locator("#generate").click();
+    await next.locator("#drawing svg").waitFor({timeout:65000});
+    console.log("Service worker transition retained the previous bundle until tab close, then served the new camera offline.");
+  } finally {
+    simulatedRelease="";
+    originDisconnected=false;
+    await context.close();
+  }
 }
 
 async function parity(browser,withStress) {
@@ -298,6 +342,7 @@ async function editor(browser) {
   const id = initial.model.regions[0].vertices.find(item=>item.kind==="state").id;
   const node = page.locator('[data-node-id="'+id+'"]');
   await page.locator("#edit-mode").check();
+  const initialView = await geometry(page);
   await node.scrollIntoViewIfNeeded();
   const pos = await node.boundingBox();
   await page.evaluate(()=>{
@@ -324,6 +369,9 @@ async function editor(browser) {
       throw new Error(error.message+" "+JSON.stringify({pos,state,errors}));
     });
   assert.match(await page.locator("#edit-status").textContent(),/Rerouted/);
+  const afterDrag = await geometry(page);
+  exact(afterDrag.center,initialView.center,"camera center after dragging");
+  exact(afterDrag.scale,initialView.scale,"camera scale after dragging");
   const moved = await page.evaluate(()=>({model:current.model,layout:current.layout,edit:current.edit,quality:current.quality}));
   exact(moved.model,initial.model);
   assert.notEqual(moved.layout.nodes[id].bounds.y,initial.layout.nodes[id].bounds.y);
@@ -424,6 +472,7 @@ async function main() {
     browser = await engine.launch(launch);
     console.log("Browser",target,browser.version());
     if (process.env.P57_PROFILE_ONLY) { await profile(browser); return; }
+    if (process.env.P57_VIEWPORT_ONLY) { await viewportChecks(browser,shell,output); return; }
     let boot = null;
     if (!process.env.P57_BENCHMARK_ONLY) {
       if (!process.env.P57_EDITOR_ONLY) {
@@ -432,6 +481,8 @@ async function main() {
       }
       await editor(browser);
       await responsive(browser);
+      await viewportChecks(browser,shell,output);
+      if (target==="chromium" && !process.env.P57_LIVE) await cacheUpdate(browser);
       console.log("ELK, Hybrid, editor, workspace and offline passed.");
     }
     if (!process.env.P57_SMOKE_ONLY) await parity(browser,Boolean(process.env.P57_STRESS));

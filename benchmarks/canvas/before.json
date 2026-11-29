@@ -1,0 +1,18 @@
+{
+  "status": 200,
+  "before": {
+    "scale": 1.631662987426597,
+    "transform": "translate(15px, 165.414px) scale(1.63166)",
+    "intersection": 268504.6922444552
+  },
+  "shrunken": {
+    "scale": 0.025,
+    "transform": "translate(-420.028px, -210.895px) scale(0.025)",
+    "intersection": 0
+  },
+  "lost": {
+    "scale": 0.025,
+    "transform": "translate(2272.19px, 1409.11px) scale(0.025)",
+    "intersection": 0
+  }
+}

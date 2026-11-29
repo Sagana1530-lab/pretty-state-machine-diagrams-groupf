@@ -73,6 +73,16 @@ async function main() {
         const selection = document.querySelector("#selection");
         if (!selection || selection.hidden || !document.querySelector("#drawing svg"))
           throw new Error("Hybrid did not generate an SVG.");
+        stage = "verify the visible Safari canvas";
+        document.querySelector("#zoom-in").click();
+        document.querySelector("#find-diagram").click();
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        const surface=document.querySelector("#canvas").getBoundingClientRect();
+        const groups=[...document.querySelectorAll("#drawing svg > g")]
+          .map(group=>group.getBoundingClientRect()).filter(box=>box.width>0 || box.height>0);
+        if (!groups.length || groups.some(box=>box.left<surface.left-3 || box.top<surface.top-3 ||
+            box.right>surface.right+3 || box.bottom>surface.bottom+3))
+          throw new Error("Fit clipped diagram content.");
         stage = "verify SVG and PNG";
         const {body,status} = await window.prettySmdTransport.request("generate",{
           source:document.querySelector("#source").value,algorithm:"hybrid"
