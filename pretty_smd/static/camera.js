@@ -393,14 +393,22 @@ function connectViewport() {
     const point=mapPoint(event);
     if (!point) return;
     const hold=event.target.id==="mini-window";
-    miniDrag={id:event.pointerId,x:hold ? point.x-camera.center.x : 0,y:hold ? point.y-camera.center.y : 0};
+    miniDrag={id:event.pointerId,x:hold ? point.x-camera.center.x : 0,y:hold ? point.y-camera.center.y : 0,
+      screen:{x:event.clientX,y:event.clientY},moved:false};
     map.setPointerCapture(event.pointerId);
     if (!hold) camera.move({x:point.x,y:point.y});
   });
   map.addEventListener("pointermove",event=>{
     if (miniDrag?.id!==event.pointerId) return;
+    miniDrag.moved ||= Math.hypot(event.clientX-miniDrag.screen.x,event.clientY-miniDrag.screen.y)>3;
     const point=mapPoint(event);
     if (point) camera.move({x:point.x-miniDrag.x,y:point.y-miniDrag.y});
+  });
+  map.addEventListener("pointerup",event=>{
+    if (miniDrag?.id!==event.pointerId) return;
+    const point=mapPoint(event);
+    if (!miniDrag.moved && point) camera.move({x:point.x,y:point.y});
+    miniDrag=null;
   });
   map.addEventListener("lostpointercapture",()=>{ miniDrag=null; });
 
