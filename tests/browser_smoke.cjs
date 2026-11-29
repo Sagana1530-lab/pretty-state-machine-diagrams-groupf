@@ -67,7 +67,10 @@ async function checkApp(browser) {
   await page.locator("#drawing svg").waitFor();
   await page.screenshot({path:path.join(output,"web-app.png")});
   const horizontal = await page.locator("#drawing svg").getAttribute("viewBox");
-  const transform = () => page.locator("#drawing").evaluate(item => item.style.transform);
+  const transform = () => page.locator("#drawing").evaluate(async item => {
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    return item.style.transform;
+  });
   const initial = await transform();
   await page.locator("#zoom-in").click();
   assert.notEqual(await transform(), initial);
