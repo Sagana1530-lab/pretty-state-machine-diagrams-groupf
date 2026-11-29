@@ -20,4 +20,4 @@
 P57_VIEWPORT_LARGE=1 node tests/browser_runtime.cjs dist integration-output/canvas
 ```
 
-驗收使用瀏覽器實際 SVG 邊界與畫布的交集，包含縮小 100 次、平移極限、零／非零起點、極端圖形尺寸、縮圖、搜尋、全螢幕，以及 100、250、500 個節點。Chromium 和 Edge 的行動尺寸測試透過瀏覽器的觸控事件執行雙指縮放。SafariDriver 驗證實際頁面的縮放、找回及內容邊界。
+驗收使用瀏覽器實際 SVG 邊界與畫布的交集，包含縮小 100 次、平移極限、負座標與非零起點、極端圖形尺寸、縮圖、搜尋、全螢幕，以及 100、250、500 個節點。Chromium 和 Edge 的行動尺寸測試透過瀏覽器的觸控事件執行雙指縮放。SafariDriver 驗證實際頁面的縮放、找回及內容邊界。

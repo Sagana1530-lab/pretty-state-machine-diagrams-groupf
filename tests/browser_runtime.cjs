@@ -128,7 +128,11 @@ async function smoke(browser) {
     assert.equal(download.suggestedFilename(),filename);
     const content = await fs.readFile(await download.path());
     if (type==="png") assert.equal(content.subarray(0,8).toString("hex"),"89504e470d0a1a0a");
-    else if (type==="svg") assert.match(content.toString("utf8"),/<svg/);
+    else if (type==="svg") {
+      assert.match(content.toString("utf8"),/<svg/);
+      assert.match(content.toString("utf8"),/<rect [^>]*width="100%" height="100%"/);
+      assert.doesNotMatch(content.toString("utf8"),/data-canvas-background/);
+    }
     else {
       const parsed = JSON.parse(content.toString("utf8"));
       if (type==="model") assert.equal(parsed.schemaVersion,"0.1.0-draft");

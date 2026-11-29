@@ -49,7 +49,7 @@ details { border-top:1px solid var(--line);padding:.65rem 0 .1rem;margin-top:.75
 .viewer-bottom { margin-top:.65rem; }
 .actions {display:flex;align-items:center;gap:.35rem;flex-wrap:wrap;}
 .canvas { margin-top:.75rem;height:var(--canvas-height,clamp(390px,69dvh,1000px));overflow:hidden;
-  position:relative;touch-action:none;overscroll-behavior:contain;
+  position:relative;touch-action:none;
   border:1px solid var(--line);border-radius:9px;cursor:grab;user-select:none;
   background:radial-gradient(circle,var(--dot) 1px,transparent 1.25px) var(--bg) 0 0 / 18px 18px; }
 .canvas.no-grid {background:var(--bg);}

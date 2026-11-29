@@ -418,8 +418,8 @@ if (inBrowser) {
 }
 el("format").addEventListener("change", formatControls);
 el("algorithm").addEventListener("change", formatControls);
-el("before").addEventListener("click",() => showVersion(true));
-el("after").addEventListener("click",() => showVersion(false));
+el("before").addEventListener("click",() => showVersion(true,{preserve:!camera.fitOnResize}));
+el("after").addEventListener("click",() => showVersion(false,{preserve:!camera.fitOnResize}));
 el("search").addEventListener("input",tree);
 el("mini-fit").addEventListener("click",()=>camera.fit());
 function saveFile(contents,type,name) {

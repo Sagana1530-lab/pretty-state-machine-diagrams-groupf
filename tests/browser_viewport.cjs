@@ -70,6 +70,12 @@ async function viewportChecks(browser,shell,output) {
     assert(checkZoom.factor>1 && checkZoom.drift<.001,JSON.stringify(checkZoom));
 
     await page.locator("#canvas").scrollIntoViewIfNeeded();
+    const wheelBox=await page.locator("#canvas").boundingBox();
+    await page.mouse.move(wheelBox.x+wheelBox.width*.43,Math.max(150,wheelBox.y+wheelBox.height*.44));
+    const scroll=await page.evaluate(()=>scrollY);
+    await page.mouse.wheel(0,scroll>8 ? -120 : 120);
+    await page.waitForFunction(start=>Math.abs(scrollY-start)>1,scroll);
+    await page.locator("#canvas").scrollIntoViewIfNeeded();
     const panMeasures=[];
     for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
       const box=await page.locator("#canvas").boundingBox();
@@ -131,6 +137,18 @@ async function viewportChecks(browser,shell,output) {
     assert(await page.locator("#input-panel").isHidden());
     fitted(await geometry(page));
     await page.locator("#input-toggle").click();
+    const input=page.locator("#input-panel");
+    const widthBefore=(await input.boundingBox()).width;
+    await page.locator("#panel-splitter").press("ArrowRight");
+    assert((await input.boundingBox()).width>widthBefore);
+    await page.locator("#canvas-settings summary").click();
+    await page.locator("#canvas-height").focus();
+    await page.keyboard.press("End");
+    assert((await geometry(page)).canvas.height>=1090);
+    await page.locator("#grid-toggle").uncheck();
+    assert(await page.locator("#canvas").evaluate(node=>node.classList.contains("no-grid")));
+    await page.locator("#canvas-height").press("Home");
+    await page.locator("#canvas-settings summary").click();
 
     // Move the entire valid Layout coordinate system into negative space,
     // then let the production workspace endpoint validate it and render SVG.
@@ -167,7 +185,8 @@ async function viewportChecks(browser,shell,output) {
     await page.waitForFunction(()=>current?.model.regions[0].vertices.some(v=>v.kind==="composite"));
     const nested=await page.evaluate(()=>{
       const composite=current.model.regions[0].vertices.find(v=>v.kind==="composite");
-      const named=composite.regions.flatMap(region=>region.vertices).find(v=>v.displayName);
+      const vertices=regions=>regions.flatMap(region=>region.vertices.flatMap(v=>[v,...vertices(v.regions || [])]));
+      const named=vertices(composite.regions).find(v=>v.displayName);
       return {composite:composite.id,name:named.displayName,id:named.id};
     });
     await page.locator('[data-node-id="'+nested.composite+'"]').press("Enter");
@@ -179,6 +198,7 @@ async function viewportChecks(browser,shell,output) {
 
     const large=[];
     if (process.env.P57_VIEWPORT_LARGE) {
+      await page.locator("#format").selectOption("smd");
       for (const size of [100,250,500]) {
         const vertices=Array.from({length:size},(_,key)=>({id:"s"+key,kind:"state"}));
         const transitions=Array.from({length:Math.min(80,size-1)},(_,key)=>({id:"e"+key,sourceId:"s"+key,targetId:"s"+(key+1)}));
@@ -188,7 +208,9 @@ async function viewportChecks(browser,shell,output) {
         await page.locator("#mode").selectOption("fast");
         await page.locator("#compare").uncheck();
         await page.locator("#generate").click();
-        await page.waitForFunction(size=>current?.model.id==="viewport-"+size,size,{timeout:65000});
+        await page.waitForFunction(()=>!document.querySelector("#generate").disabled,{},{timeout:65000});
+        assert.equal(await page.evaluate(()=>current?.model.id),"viewport-"+size,
+          await page.locator("#diagnostic-list").textContent());
         const frame=await geometry(page);
         fitted(frame);
         large.push({size,...frame});

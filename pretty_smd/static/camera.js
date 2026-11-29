@@ -288,7 +288,10 @@ function connectViewport() {
         pinch={distance:Math.max(1,distance(a,b)), anchor:camera.toModel(midpoint(a,b)),scale:camera.scale};
         return;
       }
-    } else if (drag || pinch) return;
+    } else {
+      if (drag || pinch) return;
+      canvas.setPointerCapture(event.pointerId);
+    }
     const node=targetFor(event);
     const pan=space || event.button===1 || el("pan-mode").getAttribute("aria-pressed")==="true";
     if (event.button===1) event.preventDefault();
@@ -311,7 +314,6 @@ function connectViewport() {
     if (!drag || drag.pointer!==event.pointerId) return;
     if (!drag.moved && distance(point,drag.point)<4) return;
     if (!drag.moved) {
-      canvas.setPointerCapture(event.pointerId);
       if (drag.id && !drag.locked) {
         drag.ghost=document.createElementNS(ns,"rect");
         drag.ghost.classList.add("node-ghost");
