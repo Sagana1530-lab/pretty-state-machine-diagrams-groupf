@@ -174,11 +174,15 @@ async function checkAdvanced(browser) {
   await page.locator("#generate").click();
   await page.locator("#minimap").waitFor();
   const window = page.locator("#mini-window");
-  const before = await window.getAttribute("x");
+  const minimapX = () => window.evaluate(async node=>{
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    return node.getAttribute("x");
+  });
+  const before = await minimapX();
   await page.locator("#mini-svg").click({position:{x:15,y:28}});
-  assert.notEqual(await window.getAttribute("x"),before);
+  assert.notEqual(await minimapX(),before);
   await page.locator("#mini-fit").click();
-  assert.equal(await window.getAttribute("x"),before);
+  assert.equal(await minimapX(),before);
   await page.setViewportSize({width:390,height:844});
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.deepEqual(errors,[]);
