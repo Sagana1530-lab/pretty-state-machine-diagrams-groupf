@@ -26,15 +26,20 @@ async function openServer() {
     if (originDisconnected) {res.destroy();return;}
     const url = new URL(req.url,"http://localhost");
     if (!url.pathname.startsWith(prefix) || req.method!=="GET") {res.writeHead(404).end();return;}
-    const file = decodeURIComponent(url.pathname.slice(prefix.length));
+    const requested = decodeURIComponent(url.pathname.slice(prefix.length));
+    const variant = /^assets\/([a-f0-9]+)-(previous|current)\/(.+)$/.exec(requested);
+    const file = variant ? "assets/"+variant[1]+"/"+variant[3] : requested;
     const abs = path.resolve(serving,file.endsWith("/") || !file ? file+"index.html" : file);
     if (!abs.startsWith(serving+path.sep)) {res.writeHead(404).end();return;}
     try {
       let body = await fs.readFile(abs);
-      if (simulatedRelease && file==="offline-manifest.js")
-        body = Buffer.concat([body,Buffer.from("\nself.PRETTY_OFFLINE.version += '-"+simulatedRelease+"';")]);
-      if (simulatedRelease && file==="camera.js")
-        body = Buffer.concat([body,Buffer.from("\nwindow.viewportRelease = '"+simulatedRelease+"';")]);
+      if (simulatedRelease && ["","index.html","offline-manifest.js","sw.js"].includes(file)) {
+        body = Buffer.from(body.toString("utf8").replace(/assets\/([a-f0-9]+)\//g,
+          (_,stamp)=>"assets/"+stamp+"-"+simulatedRelease+"/").replace(/("version":\s*")([a-f0-9]+)"/,
+          (_,prefix,stamp)=>prefix+stamp+"-"+simulatedRelease+'"'));
+      }
+      if (variant && variant[3]==="camera.js")
+        body = Buffer.concat([body,Buffer.from("\nwindow.viewportRelease = '"+variant[2]+"';")]);
       const mime = types[path.extname(abs)] || "application/octet-stream";
       if (delay && /^(runtime|engine)\//.test(file)) await new Promise(resolve=>setTimeout(resolve,delay));
       res.writeHead(200,{"Content-Type":mime,"Content-Length":body.length});
@@ -242,22 +247,50 @@ async function cacheUpdate(browser) {
     await oldPage.waitForFunction(()=>navigator.serviceWorker.controller,{},{timeout:90000});
     assert.equal(await oldPage.evaluate(()=>window.viewportRelease),"previous");
     simulatedRelease="current";
+    const installedWorker=context.waitForEvent("serviceworker");
     await oldPage.evaluate(async()=>{ await (await navigator.serviceWorker.getRegistration()).update(); });
-    await oldPage.waitForFunction(async()=>(await navigator.serviceWorker.getRegistration()).waiting?.state==="installed",
-      {},{timeout:90000});
+    const nextWorker=await installedWorker;
+    await oldPage.evaluate(async()=>{
+      const deadline=Date.now()+90000;
+      while ((await navigator.serviceWorker.getRegistration()).waiting?.state!=="installed") {
+        if (Date.now()>deadline) throw new Error("The new offline bundle did not finish installing.");
+        await new Promise(resolve=>setTimeout(resolve,25));
+      }
+    });
     // Existing tabs keep a complete old asset set until they close.
     assert.equal(await oldPage.evaluate(()=>window.viewportRelease),"previous");
     await oldPage.close();
+    await nextWorker.evaluate(async()=>{
+      while (self.registration.waiting || self.registration.active?.state!=="activated")
+        await new Promise(resolve=>setTimeout(resolve,25));
+    });
     const next=await context.newPage();
     await next.goto(shell+"?case=linear");
-    await next.waitForFunction(async()=>{
-      const names=await caches.keys();
-      return navigator.serviceWorker.controller && names.some(name=>name.endsWith("-current")) &&
-        !names.some(name=>name.endsWith("-previous"));
+    await next.evaluate(async()=>{
+      const deadline=Date.now()+30000;
+      while (true) {
+        const names=await caches.keys();
+        const active=(await navigator.serviceWorker.getRegistration())?.active;
+        if (active?.state==="activated" && navigator.serviceWorker.controller===active &&
+            names.some(name=>name.endsWith("-current")) && !names.some(name=>name.endsWith("-previous"))) return;
+        if (Date.now()>deadline) throw new Error("The new offline bundle did not activate.");
+        await new Promise(resolve=>setTimeout(resolve,25));
+      }
     });
     originDisconnected=true;
     await next.reload();
-    assert.equal(await next.evaluate(()=>window.viewportRelease),"current");
+    const release=await next.evaluate(async()=>{
+      const names=await caches.keys();
+      const name=names.find(key=>key.endsWith("-current"));
+      const current=name ? await caches.open(name) : null;
+      const index=await current?.match(new URL("./index.html",location.href));
+      return {executed:window.viewportRelease,
+        names,controller:navigator.serviceWorker.controller?.state,
+        scripts:[...document.scripts].map(script=>script.src),
+        cachedIndex:(await index?.text())?.match(/assets\/[a-f0-9]+-\w+\/camera\.js/)?.[0],
+        cachedAssets:(await current?.keys())?.filter(key=>key.url.endsWith("/camera.js")).map(key=>key.url)};
+    });
+    assert.equal(release.executed,"current",JSON.stringify(release));
     await next.locator("#generate").click();
     await next.locator("#drawing svg").waitFor({timeout:65000});
     console.log("Service worker transition retained the previous bundle until tab close, then served the new camera offline.");
@@ -476,6 +509,7 @@ async function main() {
     browser = await engine.launch(launch);
     console.log("Browser",target,browser.version());
     if (process.env.P57_PROFILE_ONLY) { await profile(browser); return; }
+    if (process.env.P57_CACHE_ONLY) { await cacheUpdate(browser); return; }
     if (process.env.P57_VIEWPORT_ONLY) { await viewportChecks(browser,shell,output); return; }
     let boot = null;
     if (!process.env.P57_BENCHMARK_ONLY) {
