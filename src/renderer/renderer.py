@@ -189,8 +189,10 @@ class _SVG:
                 rx, ry, rw, _ = _box(placement["bounds"], f"region {region_id}.bounds")
                 w, h = max(36, text_width(name, 11) + 12), 18
                 x, y = rx + (rw - w)/2, ry - h/2
+            self.add(f'<g data-region-id="{_esc(region_id)}">')
             self.rect(x, y, w, h, fill="white", stroke="none", sw=0)
             self.text(x + w/2, y + h*.72, name, size=11, weight="600")
+            self.add("</g>")
 
     def edge_paths(self):
         for edge_id in self.transitions:

@@ -1,7 +1,7 @@
 name: Browser-native Python and Pages
 on:
   pull_request:
-    branches: [main, 'feature/project-optimization', 'feature/advanced-optimization']
+    branches: [main, 'feature/project-optimization', 'feature/advanced-optimization', 'fix/canvas-viewport-ux']
   push:
     branches: [main]
   workflow_dispatch:

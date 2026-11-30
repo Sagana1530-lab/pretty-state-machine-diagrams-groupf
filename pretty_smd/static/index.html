@@ -8,6 +8,7 @@
 <script src="/camera.js" defer></script>
 <script src="/app.js" defer></script>
 <script src="/editor.js" defer></script>
+<script src="/visual.js" defer></script>
 </head>
 <body>
 <header class="banner">
@@ -22,6 +23,7 @@
     <h2 id="input-title">輸入與排版</h2>
     <details id="quickstart" open>
       <summary>課堂快速入門</summary>
+      <button id="new-diagram" type="button">建立空白狀態機</button>
       <p>選一個案例生成圖形。點選狀態或轉移可檢查看到的語意與原始資訊。</p>
       <div class="actions">
         <button type="button" data-lesson="linear" disabled>線性序列</button>
@@ -41,6 +43,13 @@
     </div>
     <p id="pa-note" class="notice" hidden>原始 Process Algebra 需要確認後的 R、S 組 Converter。目前可使用 SMD 或已解析的 Mock JSON。</p>
     <label for="source">JSON 編輯器</label>
+    <div class="paired"><select id="json-kind" aria-label="JSON document">
+      <option value="model">Model JSON</option><option value="layout">Layout JSON</option>
+      <option value="workspace">Workspace JSON</option><option value="quality">品質報告</option>
+      <option value="original">原始輸入</option></select>
+      <button id="apply-json" type="button">套用 JSON</button></div>
+    <button id="discard-json" type="button">放棄 JSON 草稿</button>
+    <p id="json-status" role="status"></p>
     <textarea id="source" spellcheck="false" autocomplete="off" placeholder="貼上 SMD 或已解析的 Mock Converter JSON"></textarea>
     <div class="paired">
       <div><label for="algorithm">排版引擎</label><select id="algorithm">
@@ -99,6 +108,11 @@
       </div>
     </div>
     <div class="actions edit-tools" aria-label="編輯圖形">
+      <button id="select-mode" type="button" aria-pressed="true">選取</button>
+      <button id="properties-open" type="button">屬性</button>
+      <button id="auto-label" type="button">自動標籤位置</button>
+      <button id="duplicate" type="button">建立副本</button><button id="delete-selection" type="button">刪除</button>
+      <label><input id="snap-grid" type="checkbox">吸附 8 單位格線</label>
       <button id="pan-mode" type="button" aria-pressed="false">平移模式</button>
       <label><input id="edit-mode" type="checkbox" disabled>拖曳節點</label>
       <button id="minimap-toggle" type="button" aria-pressed="false" aria-controls="minimap">縮圖</button>
@@ -108,6 +122,25 @@
       <button id="redo" type="button" disabled>重做</button>
       <button id="reset-layout" type="button" disabled>恢復自動排版</button>
     </div>
+    <details id="palette"><summary>UML 元件</summary>
+      <div class="actions"><label>Region <select id="palette-region"></select></label>
+        <button id="region-properties" type="button">區域屬性</button>
+        <select id="component-kind" aria-label="UML component">
+          <option value="state">State</option><option value="composite">Composite State</option>
+          <option value="initial">Initial</option><option value="final">Final</option>
+          <option value="choice">Choice</option><option value="junction">Junction</option>
+          <option value="fork">Fork</option><option value="join">Join</option>
+          <option value="shallowHistory">Shallow History</option><option value="deepHistory">Deep History</option>
+          <option value="entryPoint">Entry Point</option><option value="exitPoint">Exit Point</option>
+          <option value="terminate">Terminate</option><option value="transition">Transition</option>
+        </select><button id="add-component" type="button">放置到畫布</button>
+        <button id="add-region" type="button">新增正交區域</button>
+        <select id="align-mode" aria-label="Alignment"><option value="left">靠左對齊</option><option value="right">靠右對齊</option>
+          <option value="top">靠上對齊</option><option value="bottom">靠下對齊</option><option value="center">水平置中對齊</option>
+          <option value="horizontal">水平均分間距</option><option value="vertical">垂直均分間距</option>
+        </select><button id="align-selection" type="button">對齊</button>
+      </div><p id="tool-status" role="status"></p>
+    </details>
     <p id="edit-status" class="runtime-note" aria-live="polite"></p>
     <div id="comparison" class="comparison" hidden>
       <div class="actions" aria-label="版本比較">
@@ -119,6 +152,15 @@
     <div id="canvas" class="canvas" tabindex="0" role="region" aria-label="可拖曳及縮放的狀態機圖">
       <p id="empty">選擇案例或貼上 JSON，然後生成狀態機圖。</p>
       <div id="drawing"></div>
+      <div id="visual-overlay" aria-label="物件控制"></div>
+      <form id="inline-editor" class="property-editor" hidden aria-label="編輯物件屬性">
+        <div id="property-fields"></div><div class="actions"><button type="submit">儲存</button>
+          <button id="cancel-properties" type="button">取消</button></div>
+      </form>
+      <menu id="object-menu" hidden><button type="button" data-command="properties">屬性</button>
+        <button type="button" data-command="copy">複製</button><button type="button" data-command="paste">貼上</button>
+        <button type="button" data-command="duplicate">建立副本</button><button type="button" data-command="delete">刪除</button>
+        <button type="button" data-command="lock">鎖定／解除鎖定</button></menu>
       <div id="minimap" hidden><svg id="mini-svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="圖形縮圖"></svg>
         <button id="mini-fit" type="button">顯示全圖</button></div>
     </div>
@@ -151,6 +193,9 @@
     <details id="quality"><summary>排版品質</summary><p id="selection" hidden></p>
       <ul id="candidate-list" hidden></ul><dl id="quality-list"></dl></details>
     <details id="inspector"><summary>選取的圖元</summary><pre id="item">點選狀態或轉移查看資料。</pre></details>
+    <dialog id="delete-preview"><h2>刪除選取的物件？</h2><pre id="delete-items"></pre>
+      <div class="actions"><button id="confirm-delete" type="button">刪除清單中的物件</button>
+        <button id="cancel-delete" type="button">取消</button></div></dialog>
   </section>
 </main>
 </body>

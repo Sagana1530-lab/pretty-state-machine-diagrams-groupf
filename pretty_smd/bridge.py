@@ -39,7 +39,19 @@ def _projection(model, layout, collapsed, options, timeout):
 def _edit_action(action, request, parsed, limits, timeout):
     if action=="workspace":
         fields = {"version","model","layout","options","algorithm","mode","flags","locked","collapsed"}
-        if not isinstance(parsed,dict) or set(parsed)!=fields or type(parsed["version"]) is not int or parsed["version"]!=1:
+        if not isinstance(parsed,dict):
+            raise InputError("A workspace object is required.")
+        version=parsed.get("version")
+        if version==2:
+            fields.add("editorState")
+            state=parsed.get("editorState")
+            if not isinstance(state,dict) or set(state)-{"provenance","manual","originalSource","view"}:
+                raise InputError("Invalid editor workspace state.")
+            from .transactions import validate_provenance
+            validate_provenance(state.get("provenance",{}))
+            if type(state.get("manual",False)) is not bool or not isinstance(state.get("originalSource",""),str):
+                raise InputError("Invalid editor metadata types.")
+        if set(parsed)!=fields or type(version) is not int or version not in (1,2):
             raise InputError("Invalid workspace version or fields.")
         if parsed["algorithm"] not in ("topology","legacy","advanced","hybrid","elk") or parsed["mode"] not in ("fast","balanced","quality"):
             raise InputError("Unknown saved algorithm or search mode.")
@@ -51,6 +63,9 @@ def _edit_action(action, request, parsed, limits, timeout):
         model,warnings = prepare_model(parsed["model"],input_format="smd",**limits)
         layout = parsed["layout"]
         quality = validate_scene(model,layout,timeout=timeout)
+        if version==2 and "view" in parsed["editorState"]:
+            from .transactions import validate_saved_view
+            validate_saved_view(parsed["editorState"]["view"],layout)
         validate_locks(layout,parsed["locked"])
         collapsed = parsed["collapsed"]
         projection = None if collapsed==[] else _projection(model,layout,collapsed,options,timeout)
@@ -69,7 +84,7 @@ def _edit_action(action, request, parsed, limits, timeout):
 def request_action(action, request, *, timeout=10.0, max_vertices=500, max_edges=1200, progress=None, adapter=None):
     if not isinstance(request,dict):
         raise InputError("A JSON request object is required.")
-    if action not in ("format","validate","generate","elk-input","edit","collapse","workspace"):
+    if action not in ("format","validate","generate","elk-input","edit","collapse","workspace","transaction","delete-preview"):
         raise InputError("Unknown browser operation.")
     source = request.get("source")
     if not isinstance(source,str):
@@ -85,6 +100,14 @@ def request_action(action, request, *, timeout=10.0, max_vertices=500, max_edges
         return {"formatted":json.dumps(parsed,ensure_ascii=False,indent=2,allow_nan=False),
                 "diagnostics":[]}
     limits = dict(max_vertices=max_vertices,max_edges=max_edges)
+    if action in ("transaction","delete-preview"):
+        from .transactions import transaction, preview_delete
+        model,_ = prepare_model(parsed,input_format="smd",**limits)
+        if action=="delete-preview":
+            return {"removed":preview_delete(model,request.get("ids",[]))}
+        return transaction(model,request.get("layout"),request.get("operations"),
+                           options=options_from(request),locked=request.get("locked"),timeout=timeout,
+                           provenance=request.get("provenance"),**limits)
     if action in ("edit","collapse","workspace"):
         return _edit_action(action,request,parsed,limits,timeout)
     if action=="validate":

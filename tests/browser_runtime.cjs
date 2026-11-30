@@ -8,6 +8,7 @@ const http = require("node:http");
 const {spawnSync} = require("node:child_process");
 const playwright = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const {viewportChecks,pinch,geometry} = require("./browser_viewport.cjs");
+const {visualChecks} = require("./browser_visual.cjs");
 
 const site = path.resolve(process.argv[2] || "dist");
 let serving = site;
@@ -511,6 +512,7 @@ async function main() {
     if (process.env.P57_PROFILE_ONLY) { await profile(browser); return; }
     if (process.env.P57_CACHE_ONLY) { await cacheUpdate(browser); return; }
     if (process.env.P57_VIEWPORT_ONLY) { await viewportChecks(browser,shell,output); return; }
+    if (process.env.VISUAL_ONLY) { await visualChecks(browser,shell,output); return; }
     let boot = null;
     if (!process.env.P57_BENCHMARK_ONLY) {
       if (!process.env.P57_EDITOR_ONLY) {
@@ -518,6 +520,7 @@ async function main() {
         console.log("Runtime",JSON.stringify(boot));
       }
       await editor(browser);
+      await visualChecks(browser,shell,output);
       await responsive(browser);
       await viewportChecks(browser,shell,output);
       if (target==="chromium" && !process.env.P57_LIVE) await cacheUpdate(browser);

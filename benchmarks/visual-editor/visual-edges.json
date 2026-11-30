@@ -1,0 +1,169 @@
+{
+  "model": {
+    "id": "visual-fixture",
+    "schemaVersion": "0.1.0-draft",
+    "regions": [
+      {
+        "id": "root",
+        "vertices": [
+          {
+            "id": "a",
+            "kind": "state",
+            "displayName": "A"
+          },
+          {
+            "id": "b",
+            "kind": "state",
+            "displayName": "B"
+          },
+          {
+            "id": "c",
+            "kind": "state",
+            "displayName": "C renamed"
+          },
+          {
+            "kind": "state",
+            "id": "state-1"
+          },
+          {
+            "kind": "state",
+            "id": "copy-1"
+          }
+        ],
+        "transitions": [
+          {
+            "id": "ab",
+            "sourceId": "a",
+            "targetId": "c",
+            "triggers": [
+              "go"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "layout": {
+    "schemaVersion": "0.1.0-draft",
+    "modelId": "visual-fixture",
+    "viewport": {
+      "x": 16,
+      "y": 16,
+      "width": 640,
+      "height": 515.5740808557581
+    },
+    "nodes": {
+      "a": {
+        "bounds": {
+          "x": 144,
+          "y": 144,
+          "width": 100,
+          "height": 48
+        },
+        "labelBounds": {
+          "x": 183.28,
+          "y": 149,
+          "width": 21.439999999999998,
+          "height": 20
+        }
+      },
+      "c": {
+        "bounds": {
+          "x": 136,
+          "y": 334,
+          "width": 100,
+          "height": 48
+        },
+        "labelBounds": {
+          "x": 145.52,
+          "y": 339,
+          "width": 80.96,
+          "height": 20
+        }
+      },
+      "b": {
+        "bounds": {
+          "x": 444,
+          "y": 243,
+          "width": 100,
+          "height": 48
+        },
+        "labelBounds": {
+          "x": 483.28,
+          "y": 248,
+          "width": 21.439999999999998,
+          "height": 20
+        }
+      },
+      "state-1": {
+        "bounds": {
+          "x": 439.5740898980035,
+          "y": 319.5740808557581,
+          "width": 100,
+          "height": 48
+        }
+      },
+      "copy-1": {
+        "bounds": {
+          "x": 439.5740898980035,
+          "y": 439.5740808557581,
+          "width": 100,
+          "height": 48
+        }
+      }
+    },
+    "regions": {
+      "root": {
+        "bounds": {
+          "x": 36,
+          "y": 36,
+          "width": 600,
+          "height": 475.5740808557581
+        }
+      }
+    },
+    "edges": {
+      "ab": {
+        "points": [
+          {
+            "x": 194,
+            "y": 192
+          },
+          {
+            "x": 194,
+            "y": 200
+          },
+          {
+            "x": 186,
+            "y": 200
+          },
+          {
+            "x": 186,
+            "y": 334
+          }
+        ],
+        "labelBounds": {
+          "x": 194,
+          "y": 258,
+          "width": 23.02,
+          "height": 18
+        }
+      }
+    }
+  },
+  "quality": {
+    "node_overlaps": 0,
+    "label_collisions": 0,
+    "edge_crossings": 0,
+    "label_path_intersections": 0,
+    "broken_paths": 0,
+    "edge_node_intersections": 0,
+    "edge_overlap_length": 0,
+    "disconnected_anchors": 0,
+    "edge_bends": 2,
+    "total_edge_length": 150,
+    "diagram_area": 329967.412,
+    "execution_ms": null,
+    "semantic_preservation": true
+  }
+}

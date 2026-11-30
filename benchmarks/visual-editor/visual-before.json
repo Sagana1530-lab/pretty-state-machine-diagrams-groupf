@@ -1,0 +1,179 @@
+{
+  "model": {
+    "id": "mock-linear",
+    "regions": [
+      {
+        "vertices": [
+          {
+            "kind": "pseudostate",
+            "pseudostateKind": "initial",
+            "id": "vertex-1"
+          },
+          {
+            "kind": "state",
+            "id": "vertex-2",
+            "displayName": "待機",
+            "behaviors": {
+              "entry": [
+                "prepare()"
+              ],
+              "defer": [
+                "cancel(jobId)"
+              ]
+            }
+          },
+          {
+            "kind": "state",
+            "id": "vertex-3"
+          },
+          {
+            "kind": "final",
+            "id": "vertex-4"
+          }
+        ],
+        "transitions": [
+          {
+            "sourceId": "vertex-1",
+            "targetId": "vertex-2",
+            "id": "transition-1"
+          },
+          {
+            "sourceId": "vertex-2",
+            "targetId": "vertex-3",
+            "sourceInteractionId": "i1",
+            "triggers": [
+              "start(jobId)"
+            ],
+            "guard": "ready  && hasJob(jobId)",
+            "effect": "notify(\"開始\")",
+            "sourceText": "start(jobId) [ready  && hasJob(jobId)] / notify(\"開始\")",
+            "id": "transition-2"
+          },
+          {
+            "sourceId": "vertex-3",
+            "targetId": "vertex-4",
+            "sourceInteractionId": "i2",
+            "triggers": [
+              "done(jobId)"
+            ],
+            "effect": "record(jobId)",
+            "sourceText": "done(jobId) / record(jobId)",
+            "id": "transition-3"
+          }
+        ],
+        "id": "region-1"
+      }
+    ],
+    "schemaVersion": "0.1.0-draft"
+  },
+  "layout": {
+    "schemaVersion": "0.1.0-draft",
+    "modelId": "mock-linear",
+    "viewport": {
+      "x": 16,
+      "y": 4,
+      "width": 573.035,
+      "height": 176
+    },
+    "nodes": {
+      "vertex-1": {
+        "bounds": {
+          "x": 60,
+          "y": 86,
+          "width": 24,
+          "height": 24
+        }
+      },
+      "vertex-2": {
+        "bounds": {
+          "x": 148,
+          "y": 60,
+          "width": 131.91,
+          "height": 76
+        },
+        "labelBounds": {
+          "x": 194.95499999999998,
+          "y": 65,
+          "width": 38,
+          "height": 20
+        }
+      },
+      "vertex-3": {
+        "bounds": {
+          "x": 343.90999999999997,
+          "y": 74,
+          "width": 100,
+          "height": 48
+        }
+      },
+      "vertex-4": {
+        "bounds": {
+          "x": 507.90999999999997,
+          "y": 86,
+          "width": 24,
+          "height": 24
+        }
+      }
+    },
+    "regions": {
+      "region-1": {
+        "bounds": {
+          "x": 36,
+          "y": 36,
+          "width": 519.91,
+          "height": 124
+        }
+      }
+    },
+    "edges": {
+      "transition-1": {
+        "points": [
+          {
+            "x": 84,
+            "y": 98
+          },
+          {
+            "x": 148,
+            "y": 98
+          }
+        ]
+      },
+      "transition-2": {
+        "points": [
+          {
+            "x": 279.90999999999997,
+            "y": 98
+          },
+          {
+            "x": 343.90999999999997,
+            "y": 98
+          }
+        ],
+        "labelBounds": {
+          "x": 130.40499999999997,
+          "y": 24,
+          "width": 363.01,
+          "height": 18
+        }
+      },
+      "transition-3": {
+        "points": [
+          {
+            "x": 443.90999999999997,
+            "y": 98
+          },
+          {
+            "x": 508.39,
+            "y": 98
+          }
+        ],
+        "labelBounds": {
+          "x": 383.265,
+          "y": 48,
+          "width": 185.76999999999998,
+          "height": 18
+        }
+      }
+    }
+  }
+}

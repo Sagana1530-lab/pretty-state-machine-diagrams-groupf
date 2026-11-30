@@ -126,7 +126,7 @@ def build(output,wheel,cache):
     destination.write_bytes(wheel_data)
     static = ROOT/"pretty_smd/static"
     browser = ROOT/"pretty_smd/browser"
-    sources = [static/name for name in ("app.css","camera.js","app.js","editor.js")]
+    sources = [static/name for name in ("app.css","camera.js","app.js","editor.js","visual.js")]
     sources.extend((browser/"browser-transport.js",browser/"engine-worker.js"))
     revision = sha256(digest.encode()+b"".join(src.read_bytes() for src in sources)).hexdigest()[:16]
     asset_path = f"assets/{revision}"
@@ -137,6 +137,7 @@ def build(output,wheel,cache):
     html = (ROOT/"pretty_smd/static/index.html").read_text(encoding="utf-8")
     html = html.replace('href="/app.css"','href="./app.css"').replace('src="/editor.js"','src="./editor.js"')
     html = html.replace('src="/camera.js"','src="./camera.js"')
+    html = html.replace('src="/visual.js"','src="./visual.js"')
     html = html.replace('<head>','<head>\n'
                         '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; '
                         'script-src \'self\' \'wasm-unsafe-eval\'; style-src \'self\'; connect-src \'self\'; '

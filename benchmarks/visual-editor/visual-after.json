@@ -1,0 +1,197 @@
+{
+  "model": {
+    "id": "mock-linear",
+    "regions": [
+      {
+        "vertices": [
+          {
+            "kind": "pseudostate",
+            "pseudostateKind": "initial",
+            "id": "vertex-1"
+          },
+          {
+            "kind": "state",
+            "id": "vertex-2",
+            "displayName": "JSON Ready",
+            "behaviors": {
+              "entry": [
+                "prepare()"
+              ],
+              "do": [
+                "tick()"
+              ],
+              "defer": [
+                "cancel(jobId)"
+              ]
+            }
+          },
+          {
+            "kind": "state",
+            "id": "vertex-3"
+          },
+          {
+            "kind": "final",
+            "id": "vertex-4"
+          }
+        ],
+        "transitions": [
+          {
+            "sourceId": "vertex-1",
+            "targetId": "vertex-2",
+            "id": "transition-1"
+          },
+          {
+            "sourceId": "vertex-2",
+            "targetId": "vertex-3",
+            "sourceInteractionId": "i1",
+            "triggers": [
+              "start(jobId)"
+            ],
+            "guard": "permitted",
+            "effect": "commit()",
+            "id": "transition-2"
+          },
+          {
+            "sourceId": "vertex-3",
+            "targetId": "vertex-4",
+            "sourceInteractionId": "i2",
+            "triggers": [
+              "done(jobId)"
+            ],
+            "effect": "record(jobId)",
+            "sourceText": "done(jobId) / record(jobId)",
+            "id": "transition-3"
+          }
+        ],
+        "id": "region-1"
+      }
+    ],
+    "schemaVersion": "0.1.0-draft"
+  },
+  "layout": {
+    "schemaVersion": "0.1.0-draft",
+    "modelId": "mock-linear",
+    "viewport": {
+      "x": 16,
+      "y": 4,
+      "width": 573.035,
+      "height": 195.45197397004432
+    },
+    "nodes": {
+      "vertex-1": {
+        "bounds": {
+          "x": 60,
+          "y": 86,
+          "width": 24,
+          "height": 24
+        }
+      },
+      "vertex-2": {
+        "bounds": {
+          "x": 148,
+          "y": 60,
+          "width": 131.91,
+          "height": 95.45197397004432
+        },
+        "labelBounds": {
+          "x": 169.755,
+          "y": 65,
+          "width": 88.39999999999999,
+          "height": 20
+        }
+      },
+      "vertex-3": {
+        "bounds": {
+          "x": 343.90999999999997,
+          "y": 74,
+          "width": 100,
+          "height": 48
+        }
+      },
+      "vertex-4": {
+        "bounds": {
+          "x": 507.90999999999997,
+          "y": 86,
+          "width": 24,
+          "height": 24
+        }
+      }
+    },
+    "regions": {
+      "region-1": {
+        "bounds": {
+          "x": 36,
+          "y": 36,
+          "width": 519.91,
+          "height": 143.45197397004432
+        }
+      }
+    },
+    "edges": {
+      "transition-3": {
+        "points": [
+          {
+            "x": 443.90999999999997,
+            "y": 98
+          },
+          {
+            "x": 508.39,
+            "y": 98
+          }
+        ],
+        "labelBounds": {
+          "x": 383.265,
+          "y": 48,
+          "width": 185.76999999999998,
+          "height": 18
+        }
+      },
+      "transition-1": {
+        "points": [
+          {
+            "x": 84,
+            "y": 98
+          },
+          {
+            "x": 92,
+            "y": 98
+          },
+          {
+            "x": 92,
+            "y": 107.72598698502216
+          },
+          {
+            "x": 148,
+            "y": 107.72598698502216
+          }
+        ]
+      },
+      "transition-2": {
+        "points": [
+          {
+            "x": 279.90999999999997,
+            "y": 107.72598698502216
+          },
+          {
+            "x": 287.90999999999997,
+            "y": 107.72598698502216
+          },
+          {
+            "x": 287.90999999999997,
+            "y": 98
+          },
+          {
+            "x": 343.90999999999997,
+            "y": 98
+          }
+        ],
+        "labelBounds": {
+          "x": 196.98499999999996,
+          "y": 24,
+          "width": 237.85,
+          "height": 18
+        }
+      }
+    }
+  }
+}

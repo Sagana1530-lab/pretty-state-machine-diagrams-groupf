@@ -83,13 +83,18 @@ function diagnostics(items) {
 }
 
 function drawViewport(viewport) {
+  if (window.visualEditorReady) visualFrame();
   const percent=viewport.scale*100;
   el("zoom-level").textContent=(percent<10 ? percent.toFixed(1) : Math.round(percent))+"%";
-  const window=el("mini-window");
-  if (window) for (const [key,value] of Object.entries(viewport.visible)) window.setAttribute(key,value);
+  const miniWindow=el("mini-window");
+  if (miniWindow) for (const [key,value] of Object.entries(viewport.visible)) miniWindow.setAttribute(key,value);
   if (drag?.ghost && drag.next) {
     drag.ghost.setAttribute("x",drag.next.x);
     drag.ghost.setAttribute("y",drag.next.y);
+    for (const {element,bounds} of drag.ghosts || []) {
+      element.setAttribute("x",bounds.x+drag.next.x-drag.bounds.x);
+      element.setAttribute("y",bounds.y+drag.next.y-drag.bounds.y);
+    }
   }
 }
 
@@ -173,11 +178,16 @@ function showVersion(before,{preserve=true}={}) {
   minimap();
   highlight();
   editorControls();
+  if (window.visualEditorReady) refreshVisual();
 }
 
 async function generate(action="generate", {clearEdits=false}={}) {
   if (typeof action!=="string") action = "generate";
-  const source = el("source").value.trim();
+  let source = el("source").value.trim();
+  if (window.visualEditorReady && current && el("json-kind").value!=="model" && action!=="format") {
+    if (jsonDraft) { await applyJSON(); if (jsonDraft) return; }
+    source=JSON.stringify(current.model);
+  }
   if (!source || busy || el("format").value === "pa") {
     if (!source) status("請先輸入 JSON。");
     return;
@@ -263,6 +273,7 @@ function selectItem(id, field, extend=false) {
   el("inspector").open = true;
   highlight();
   editorControls();
+  if (window.visualEditorReady) refreshVisual();
 }
 
 function highlight() {
