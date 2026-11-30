@@ -234,7 +234,8 @@ function positionProperties() {
   const point=camera.toCanvas(shape);
   const form=el("inline-editor");
   form.style.left=Math.max(8,Math.min(camera.size.width-300,point.x))+"px";
-  form.style.top=Math.max(8,Math.min(camera.size.height-160,point.y))+"px";
+  form.style.maxHeight=Math.max(100,camera.size.height-16)+"px";
+  form.style.top=Math.max(8,Math.min(camera.size.height-form.offsetHeight-8,point.y))+"px";
 }
 function closeProperties() { el("inline-editor").hidden=true; inlineTarget=null;canvas.focus({preventScroll:true}); }
 el("inline-editor").addEventListener("submit",async event=>{

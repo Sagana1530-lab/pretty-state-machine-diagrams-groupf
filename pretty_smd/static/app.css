@@ -127,10 +127,13 @@ pre {white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9rem;background:var(
 #visual-overlay [data-side="n"],#visual-overlay [data-side="s"] {cursor:ns-resize;}
 #visual-overlay [data-side="e"],#visual-overlay [data-side="w"] {cursor:ew-resize;}
 #visual-overlay [data-side="ne"],#visual-overlay [data-side="sw"] {cursor:nesw-resize;}
-.property-editor {position:absolute;z-index:7;width:min(300px,calc(100% - 16px));max-height:85%;overflow:auto;
+.property-editor {position:absolute;z-index:7;display:flex;flex-direction:column;width:min(300px,calc(100% - 16px));max-height:85%;overflow:hidden;
   background:var(--surface);border:1px solid var(--accent);border-radius:8px;padding:.75rem;box-shadow:0 6px 30px #0003;}
 .property-editor input,.property-editor textarea {width:100%;min-width:0;}
 .property-editor textarea {min-height:3.5rem;resize:vertical;}
+.property-editor[hidden] {display:none;}
+#property-fields {overflow:auto;min-height:0;}
+.property-editor>.actions {flex-shrink:0;padding-top:.5rem;}
 #object-menu {position:absolute;z-index:8;padding:.4rem;margin:0;background:var(--surface);border:1px solid var(--line);border-radius:8px;}
 #object-menu button {display:block;width:145px;text-align:left;}
 #palette select {max-width:190px;}

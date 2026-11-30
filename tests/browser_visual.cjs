@@ -155,6 +155,10 @@ async function visualChecks(browser,shell,output) {
     await doubleClickObject(page,first.id);
     await page.locator('#inline-editor input[name="displayName"]').fill("Ready Ω");
     await page.locator('#inline-editor textarea[name="do"]').fill("tick()");
+    const saveBounds=await page.locator('#inline-editor button[type="submit"]').boundingBox();
+    const canvasBounds=await page.locator("#canvas").boundingBox();
+    assert(saveBounds.y>=canvasBounds.y && saveBounds.y+saveBounds.height<=canvasBounds.y+canvasBounds.height,
+      "the save button must remain inside the canvas without scrolling hidden content");
     await page.screenshot({path:path.join(output,"visual-inline.png"),fullPage:true});
     await page.locator('#inline-editor input[name="displayName"]').press("Enter");
     await page.waitForFunction(id=>current?.model.regions[0].vertices.find(v=>v.id===id)?.displayName==="Ready Ω",first.id);
@@ -233,6 +237,7 @@ async function visualChecks(browser,shell,output) {
     assert.equal(saved.version,2);
     assert(saved.editorState.provenance[edge.id]);
     await page.reload();
+    await page.waitForFunction(()=>Object.keys(samples).length>0 && !busy,{},{timeout:65000});
     await page.locator("#workspace summary").click();
     await page.locator("#workspace-file").setInputFiles({name:"saved.json",mimeType:"application/json",buffer:workspace});
     await page.waitForFunction(()=>current?.model.regions[0].vertices.some(v=>v.displayName==="JSON Ready"),{},{timeout:65000});
