@@ -9,10 +9,11 @@ let visualDrag=null;
 let placing=false;
 let connectSource=null;
 let clipboardIds=null;
-let selectedEdge=null;
 let alignmentGuides=[];
 let editorRevision=0;
 let previewFrame=0;
+const controlPool=new Map();
+let usedControls=new Set();
 window.visualEditorReady=true;
 
 function sourceDocument(kind=el("json-kind").value) {
@@ -245,12 +246,16 @@ drawing.addEventListener("dblclick",event=>{
 });
 
 function control(type,id,point,caption) {
-  const button=document.createElement("button");
+  const key=JSON.stringify([type,id,caption]);
+  usedControls.add(key);
+  const button=controlPool.get(key) || document.createElement("button");
+  controlPool.set(key,button);
   button.type="button"; button.className="object-handle "+type;
   button.dataset.handle=type; button.dataset.id=id;
   button.setAttribute("aria-label",caption || type);
   const position=camera.toCanvas(point);
   button.style.left=position.x+"px"; button.style.top=position.y+"px";
+  if (!button.isConnected) el("visual-overlay").append(button);
   return button;
 }
 function refreshVisual() {
@@ -262,7 +267,7 @@ function refreshVisual() {
     regionSelect.replaceChildren(...regionIndex().map(region=>new Option(region.displayName || tr("未命名區域"),region.id)));
     if ([...regionSelect.options].some(option=>option.value===previous)) regionSelect.value=previous;
   }
-  el("visual-overlay").replaceChildren();
+  usedControls=new Set();
   if (!busy && !projection && focused && displayed===current) {
     const {id}=focused;
     if (!focused.edge && current.layout.nodes[id] && !Object.hasOwn(locked,id) &&
@@ -272,7 +277,6 @@ function refreshVisual() {
         ["se",x+w,y+h],["s",x+w/2,y+h],["sw",x,y+h],["w",x,y+h/2]]) {
         const handle=control("resize",id,{x:px,y:py},tr("調整大小")+" "+key);
         handle.dataset.side=key;
-        el("visual-overlay").append(handle);
       }
     } else if (focused.edge && current.layout.edges[id]) {
       const geom=current.layout.edges[id],points=geom.points;
@@ -281,25 +285,27 @@ function refreshVisual() {
         const handle=control(endpoint?"endpoint":"waypoint",id,point,endpoint ?
           (index===0?tr("重新連接來源"):tr("重新連接目標")):tr("轉折點")+" "+index);
         handle.dataset.index=index;
-        el("visual-overlay").append(handle);
       });
       for (let index=0;index<points.length-1;index++) {
         const a=points[index],b=points[index+1];
         const handle=control("segment",id,{x:(a.x+b.x)/2,y:(a.y+b.y)/2},tr("移動線段")+" "+index);
         handle.dataset.index=index;
-        el("visual-overlay").append(handle);
       }
       if (geom.labelBounds) {
         const b=geom.labelBounds;
-        el("visual-overlay").append(control("label",id,{x:b.x+b.width/2,y:b.y-8},tr("移動轉移標籤")));
+        control("label",id,{x:b.x+b.width/2,y:b.y-8},tr("移動轉移標籤"));
       }
     }
+  }
+  for (const [key,button] of controlPool) if (!usedControls.has(key)) {
+    button.remove();controlPool.delete(key);
   }
   positionProperties();
 }
 function visualFrame() {
   if (window.visualEditorReady) {
     refreshVisual();
+    for (const line of el("visual-overlay").querySelectorAll(".alignment-guide")) line.remove();
     if (!drag?.id) alignmentGuides=[];
     for (const guide of alignmentGuides) {
       const line=document.createElement("div");

@@ -150,6 +150,12 @@ async function visualChecks(browser,shell,output) {
     await page.locator("#redo").click();
     await page.waitForFunction(id=>current.model.regions[0].vertices.find(v=>v.id===id).displayName==="Ready Ω",first.id);
     await page.locator('[data-node-id="'+first.id+'"]').press("Enter");
+    await page.getByRole("button",{name:"Resize s",exact:true}).waitFor();
+    await page.evaluate(()=>{window.resizeHandle=document.querySelector('[data-side="s"]');});
+    await page.locator("#zoom-in").click();await settle(page);
+    assert(await page.evaluate(()=>window.resizeHandle.isConnected && window.resizeHandle===document.querySelector('[data-side="s"]')),
+      "camera frames must preserve the identity of active controls");
+    await page.locator("#zoom-out").click();await settle(page);
     const originalHeight=await page.evaluate(id=>current.layout.nodes[id].bounds.height,first.id);
     const handle=page.getByRole("button",{name:"Resize s",exact:true});
     await handle.scrollIntoViewIfNeeded();
