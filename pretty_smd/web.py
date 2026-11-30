@@ -18,6 +18,7 @@ ASSETS = {
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/camera.js": ("camera.js", "text/javascript; charset=utf-8"),
     "/editor.js": ("editor.js", "text/javascript; charset=utf-8"),
+    "/visual.js": ("visual.js", "text/javascript; charset=utf-8"),
 }
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
        "img-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
@@ -105,7 +106,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self._local():
             return
-        if self.path == "/api/examples":
+        route = self.path.split("?",1)[0]
+        if route == "/api/examples":
             samples = {}
             for version in ("p1", "p2"):
                 samples.update({k: v for k, v in json.loads(
@@ -114,8 +116,8 @@ class Handler(BaseHTTPRequestHandler):
             samples["benchmark-cycles"] = generated_case("cycles",25)
             samples["benchmark-loops"] = generated_case("loops",25)
             self._json(200, samples)
-        elif self.path in ASSETS:
-            filename, media = ASSETS[self.path]
+        elif route in ASSETS:
+            filename, media = ASSETS[route]
             self._send(200, media, files("pretty_smd").joinpath("static", filename).read_bytes())
         else:
             self._error(404, "Resource not found.")
@@ -124,7 +126,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._local():
             return
         action = self.path.removeprefix("/api/")
-        if action not in ("generate","format","validate","edit","collapse","workspace") or not self.path.startswith("/api/"):
+        if action not in ("generate","format","validate","edit","collapse","workspace","transaction","delete-preview") or not self.path.startswith("/api/"):
             self._error(404, "Resource not found.")
             return
         if self.headers.get_content_type() != "application/json" or self.headers.get("Transfer-Encoding"):

@@ -14,6 +14,8 @@
 
 在預覽區按「找回圖形」可回到完整視野。Ctrl／Cmd＋滾輪或雙指可縮放。畫布支援縮圖、搜尋定位、全螢幕及可調整的面板。 [畫布操作與驗收](docs/CANVAS_VIEWPORT.md)
 
+Visual Editor 可雙擊文字、調整方框大小、拖曳箭頭線段／轉折點／端點和標籤，並從元件面板建立模型。Model 與 Layout JSON 分開同步；所有修改經同一套 Python 驗證，支援 Undo／Redo、Workspace 保存及 SVG／PNG 匯出。[編輯操作、相容性與實測證據](docs/VISUAL_EDITOR.md)
+
 ![Chromium 實測的狀態機編輯器與收合畫面](benchmarks/phase57/editor.png)
 
 ### 本機 CLI 與 SDK

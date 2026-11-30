@@ -55,16 +55,26 @@ function renderEditor(focus=focused, keepView=true) {
     highlight();
   }
   editorControls();
+  if (window.visualEditorReady) { refreshVisual(); syncDocuments(); }
   saveLocal();
 }
 
 function restoreHistory(from,to) {
   if (busy || !from.length) return;
+  if (window.visualEditorReady && jsonDraft) {
+    el("json-status").textContent=tr("請先套用或修正 JSON 草稿，再復原。");
+    return;
+  }
   to.push(snapshot());
   const previous = current.model;
   ({current,locked,collapsed,projection,automatic,layoutSettings,focused,selectedStates} = from.pop());
   syncSettings(layoutSettings);
   if (!sameDocument(previous,current.model)) syncSource(current.model);
+  if (window.visualEditorReady) {
+    editorRevision++;
+    jsonDraft=false;
+    for (const key of ["model","layout","workspace","quality"]) jsonValues[key]=null;
+  }
   renderEditor();
   formatControls();
 }
@@ -85,7 +95,8 @@ async function editRequest(action,result,details,options=layoutSettings.options)
 }
 
 async function acceptGeneration(result,settings,epoch,preserveEdits) {
-  const same = preserveEdits && current && sameDocument(result.model,current.model);
+  const unchangedModel = current && sameDocument(result.model,current.model);
+  const same = preserveEdits && unchangedModel;
   const retainedLocks = same ? locked : {};
   const retainedFold = same ? collapsed : [];
   const adjusted = Object.keys(retainedLocks).length
@@ -93,9 +104,26 @@ async function acceptGeneration(result,settings,epoch,preserveEdits) {
   const nextProjection = retainedFold.length
     ? await editRequest("collapse",adjusted,{collapsed:retainedFold},settings.options) : null;
   if (epoch!==inputEpoch) return false;
+  if (window.visualEditorReady && preserveEdits && current?.manual && same) {
+    remember();
+    layoutSettings=settings;
+    syncDocuments({force:true});
+    el("edit-status").textContent=tr("已保留手動排版。使用「恢復自動排版」可捨棄手動位置。");
+    return true;
+  }
   if (adjusted!==result && result.baseline) adjusted.baseline = result.baseline;
   remember();
+  const originalSource=window.visualEditorReady ? el("source").value : "";
+  if (unchangedModel) {
+    adjusted.provenance=current.provenance;
+    adjusted.originalSource=current.originalSource;
+  }
   current = adjusted;
+  if (originalSource && el("format").value==="mock") current.originalSource=originalSource;
+  if (window.visualEditorReady) {
+    jsonDraft=false; el("format").value="smd";
+    for (const key of Object.keys(jsonValues)) jsonValues[key]=null;
+  }
   automatic = result;
   locked = retainedLocks;
   collapsed = retainedFold;
@@ -107,6 +135,10 @@ async function acceptGeneration(result,settings,epoch,preserveEdits) {
 
 async function changeScene(action,details) {
   if (busy || !current) return;
+  if (window.visualEditorReady && jsonDraft) {
+    el("json-status").textContent=tr("請先套用或放棄 JSON 草稿。");
+    return;
+  }
   busy = true;
   formatControls();
   try {
@@ -114,6 +146,9 @@ async function changeScene(action,details) {
     remember();
     if (action==="edit") {
       if (current.baseline) result.baseline = current.baseline;
+      result.provenance=current.provenance;
+      result.originalSource=current.originalSource;
+      result.manual=true;
       current = result;
     } else {
       collapsed = details.collapsed;
@@ -136,7 +171,14 @@ async function changeScene(action,details) {
 }
 
 function workspaceDocument() {
-  return current && {version:1,model:current.model,layout:current.layout,...layoutSettings,locked,collapsed};
+  const workspace=current && {version:1,model:current.model,layout:current.layout,...layoutSettings,locked,collapsed};
+  if (workspace && window.visualEditorReady) {
+    workspace.version=2;
+    workspace.editorState={provenance:current.provenance || {},manual:Boolean(current.manual),
+      originalSource:current.originalSource || "",view:{center:{...camera.center},scale:camera.scale,
+        fitOnResize:camera.fitOnResize,selected:[...selectedStates],focused:focused ? {id:focused.id,edge:focused.edge} : null}};
+  }
+  return workspace;
 }
 
 function storedWorkspace() {
@@ -183,6 +225,11 @@ async function restoreWorkspace(source) {
     const {workspace,projection:nextProjection,...result} = response.body;
     remember();
     current = result;
+    if (workspace.editorState) Object.assign(current,workspace.editorState);
+    if (window.visualEditorReady) {
+      jsonDraft=false;
+      for (const key of Object.keys(jsonValues)) jsonValues[key]=null;
+    }
     ({locked,collapsed} = workspace);
     projection = nextProjection;
     automatic = null;
@@ -190,7 +237,18 @@ async function restoreWorkspace(source) {
     syncSettings(layoutSettings);
     syncSource(result.model);
     renderEditor(null,false);
+    if (workspace.editorState?.view) {
+      const view=workspace.editorState.view;
+      if (view.focused) selectItem(view.focused.id,view.focused.edge?"transitions":"vertices");
+      selectedStates=new Set(view.selected);
+      highlight();
+      camera.move(view.center,view.scale);
+      camera.fitOnResize=view.fitOnResize;
+      refreshVisual();
+      syncDocuments({force:true});saveLocal();
+    }
     el("edit-status").textContent = tr("工作區已載入。");
+    return true;
   } catch (error) {
     el("edit-status").textContent = error.message;
   } finally {
@@ -215,6 +273,7 @@ el("toggle-lock").addEventListener("click",()=>{
     }
   }
   saveLocal(); editorControls();
+  if (window.visualEditorReady) { refreshVisual(); syncDocuments(); }
 });
 el("toggle-collapse").addEventListener("click",()=>{
   if (el("toggle-collapse").disabled) return;
@@ -266,6 +325,62 @@ document.addEventListener("keydown",event=>{
 editorControls();
 
 const english = new Map(Object.entries({
+  "建立空白狀態機":"New blank diagram","新增正交區域":"Add orthogonal region",
+  "區域屬性":"Region properties",
+  "自動標籤位置":"Automatic label position",
+  "放開後進行 UML 驗證。":"Release to validate the UML connection.",
+  "偽狀態類型":"Pseudostate type",
+  "最近修改的 JSON 欄位":"Recently changed JSON fields",
+  "顯示名稱":"Display name","進入行為":"Entry behavior","離開行為":"Exit behavior","持續行為":"Do behavior",
+  "延後事件":"Deferred events","不變條件":"Invariant","觸發事件":"Triggers","守衛條件":"Guard","轉移效果":"Effect",
+  "來源 ID":"Source ID","目標 ID":"Target ID",
+  "請先選取複合狀態。":"Select a Composite State first.",
+  "選取":"Select",
+  "屬性":"Properties",
+  "建立副本":"Duplicate",
+  "刪除":"Delete",
+  "複製":"Copy",
+  "貼上":"Paste",
+  "儲存":"Save",
+  "取消":"Cancel",
+  "吸附 8 單位格線":"Snap 8",
+  "UML 元件":"UML Components",
+  "放置到畫布":"Place on canvas",
+  "對齊":"Align",
+  "套用 JSON":"Apply JSON",
+  "放棄 JSON 草稿":"Discard JSON draft",
+  "品質報告":"Quality Report",
+  "原始輸入":"Original input",
+  "物件控制":"Object controls",
+  "編輯物件屬性":"Edit object properties",
+  "刪除選取的物件？":"Delete selected objects?",
+  "刪除清單中的物件":"Delete listed objects",
+  "鎖定／解除鎖定":"Lock / Unlock",
+  "靠左對齊":"Align left",
+  "靠右對齊":"Align right",
+  "靠上對齊":"Align top",
+  "靠下對齊":"Align bottom",
+  "水平置中對齊":"Align center",
+  "水平均分間距":"Distribute horizontally",
+  "垂直均分間距":"Distribute vertically",
+  "已同步":"Synchronized",
+  "未命名區域":"Unnamed region",
+  "草稿・驗證中…":"Draft · validating…",
+  "請先套用或修正 JSON 草稿，再編輯圖形。":"Apply or correct the JSON draft before editing the diagram.",
+  "請先套用或放棄草稿，再切換文件。":"Apply or discard this draft before changing documents.",
+  "請先展開複合狀態，再修改其內容。":"Expand Composite States before modifying their contents.",
+  "放開到狀態上以重新連接。":"Release on a State to reconnect.",
+  "請選取目標狀態。":"Choose the target State.",
+  "點選畫布中的放置位置；轉移需要依序選取來源與目標。":"Click the destination in the canvas. Transition requires source and target.",
+  "重新連接來源":"Reconnect source",
+  "重新連接目標":"Reconnect target",
+  "移動轉移標籤":"Move transition label",
+  "調整大小":"Resize",
+  "移動線段":"Move segment",
+  "轉折點":"Waypoint",
+  "已保留手動排版。使用「恢復自動排版」可捨棄手動位置。":"Manual layout preserved. Use Reset Layout to discard manual placement.",
+  "請先套用或修正 JSON 草稿，再復原。":"Apply or correct the JSON draft before undo.",
+  "請先套用或放棄 JSON 草稿。":"Apply or discard the JSON draft first.",
   "語言":"Language","深色模式":"Dark mode","淺色模式":"Light mode","輸入與排版":"Input and layout",
   "內建案例":"Examples","選擇案例":"Select an example","輸入格式":"Input format","自動判斷 JSON":"Auto-detect JSON",
   "原始 Process Algebra":"Raw Process Algebra","上傳 JSON":"Open JSON","JSON 編輯器":"JSON editor",

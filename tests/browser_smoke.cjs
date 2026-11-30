@@ -6,6 +6,7 @@ const {spawn} = require("node:child_process");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const {visualChecks} = require("./browser_visual.cjs");
 
 const root = path.resolve(__dirname, "..");
 const output = path.resolve(process.argv[2] || "integration-output/browser");
@@ -78,12 +79,14 @@ async function checkApp(browser) {
   assert.equal(await transform(), initial);
   await page.locator("#reset").click();
   const reset = await transform();
+  await page.locator("#pan-mode").click();
   const box = await page.locator("#canvas").boundingBox();
   await page.mouse.move(box.x+10, box.y+10);
   await page.mouse.down();
   await page.mouse.move(box.x+70, box.y+50, {steps:4});
   await page.mouse.up();
   assert.notEqual(await transform(), reset);
+  await page.locator("#select-mode").click();
   await page.locator("#fullscreen").click();
   await page.waitForFunction(() => document.fullscreenElement?.id === "viewer");
   await page.locator("#fullscreen").click();
@@ -266,6 +269,7 @@ async function main() {
     browser = await chromium.launch({executablePath:process.env.CHROME || undefined, headless:true});
     await checkApp(browser);
     await checkAdvanced(browser);
+    await visualChecks(browser,base+"/",output);
     const before = await inspectSvg(browser,"baseline","nested");
     const after = await inspectSvg(browser,"after","nested");
     assert(before !== null && after !== null && after > 0.7 && after > before + 0.5,

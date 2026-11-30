@@ -203,6 +203,7 @@ function connectViewport() {
   };
   function clearDrag() {
     drag?.ghost?.remove();
+    for (const ghost of drag?.ghosts || []) ghost.element.remove();
     drag=null;
     canvas.classList.remove("dragging");
   }
@@ -277,7 +278,7 @@ function connectViewport() {
   },{passive:false});
   canvas.addEventListener("auxclick",event=>{ if (event.button===1) event.preventDefault(); });
   canvas.addEventListener("pointerdown",event=>{
-    if (!displayed || ![0,1].includes(event.button) || event.target.closest("#minimap")) return;
+    if (!displayed || ![0,1].includes(event.button) || event.target.closest("#minimap,#inline-editor,#object-menu,[data-handle]")) return;
     const point=pointFor(event);
     if (event.pointerType==="touch") {
       touches.set(event.pointerId,point);
@@ -290,13 +291,13 @@ function connectViewport() {
       }
     } else {
       if (drag || pinch) return;
-      canvas.setPointerCapture(event.pointerId);
     }
     const node=targetFor(event);
     const pan=space || event.button===1 || el("pan-mode").getAttribute("aria-pressed")==="true";
     if (event.button===1) event.preventDefault();
     drag=panDrag(event.pointerId,point,pan ? null : event.target);
-    if (!pan && node && !el("edit-mode").disabled && el("edit-mode").checked) {
+    const selectDrag=window.visualEditorReady && !jsonDraft && el("select-mode").getAttribute("aria-pressed")==="true";
+    if (!pan && node && !el("edit-mode").disabled && (el("edit-mode").checked || selectDrag)) {
       const id=node.dataset.nodeId || node.dataset.nodeLabelId;
       drag.id=id;
       drag.bounds=current.layout.nodes[id].bounds;
@@ -313,6 +314,7 @@ function connectViewport() {
     }
     if (!drag || drag.pointer!==event.pointerId) return;
     if (!drag.moved && distance(point,drag.point)<4) return;
+    if (!canvas.hasPointerCapture(event.pointerId)) canvas.setPointerCapture(event.pointerId);
     if (!drag.moved) {
       if (drag.id && !drag.locked) {
         drag.ghost=document.createElementNS(ns,"rect");
@@ -320,6 +322,14 @@ function connectViewport() {
         drag.ghost.setAttribute("width",drag.bounds.width);
         drag.ghost.setAttribute("height",drag.bounds.height);
         drawing.firstElementChild.append(drag.ghost);
+        drag.ghosts=[];
+        if (selectedStates.has(drag.id)) for (const id of selectedStates) {
+          if (id===drag.id) continue;
+          const bounds=current.layout.nodes[id].bounds;
+          const element=document.createElementNS(ns,"rect");element.classList.add("node-ghost");
+          for (const [key,value] of Object.entries(bounds)) element.setAttribute(key,value);
+          drawing.firstElementChild.append(element);drag.ghosts.push({element,bounds});
+        }
       }
     }
     drag.moved=true;
@@ -327,6 +337,7 @@ function connectViewport() {
     if (drag.id) {
       const end=camera.toModel(point);
       drag.next={x:drag.bounds.x+end.x-drag.start.x,y:drag.bounds.y+end.y-drag.start.y};
+      if (window.visualEditorReady) drag.next=snapPosition(drag.id,drag.next);
       camera.invalidate();
     } else {
       camera.move({x:drag.center.x-(point.x-drag.point.x)/camera.scale,
@@ -356,8 +367,14 @@ function connectViewport() {
     if (ended.id && ended.next) {
       if (ended.locked) el("edit-status").textContent=tr("此節點已鎖定。");
       else {
-        selectItem(ended.id,"vertices");
-        changeScene("edit",{moves:{[ended.id]:ended.next},locked});
+        const group=selectedStates.has(ended.id) ? [...selectedStates] : [ended.id];
+        const dx=ended.next.x-ended.bounds.x,dy=ended.next.y-ended.bounds.y;
+        const moves=Object.fromEntries(group.map(id=>{
+          const bounds=current.layout.nodes[id].bounds;
+          return [id,{x:bounds.x+dx,y:bounds.y+dy}];
+        }));
+        if (!selectedStates.has(ended.id)) selectItem(ended.id,"vertices");
+        changeScene("edit",{moves,locked});
       }
     } else if (!ended.moved && ended.target) inspect(ended.target,event.shiftKey);
   }
