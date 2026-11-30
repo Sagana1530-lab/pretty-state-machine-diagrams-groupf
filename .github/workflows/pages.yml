@@ -25,6 +25,8 @@ jobs:
       - run: npm install --no-save --no-package-lock playwright@1.62.1
       - run: npx playwright install --with-deps chromium
       - run: node tests/browser_runtime.cjs dist integration-output/browser-runtime
+        env:
+          P57_VIEWPORT_LARGE: '1'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

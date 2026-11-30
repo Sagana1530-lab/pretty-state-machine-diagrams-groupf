@@ -2,7 +2,7 @@
 
 importScripts("./runtime-config.js");
 const config = self.PRETTY_RUNTIME;
-const workerRoot = new URL("./",self.location.href);
+const workerRoot = new URL(config.siteRoot || "./",self.location.href);
 let runtime;
 let loaded;
 let elk;

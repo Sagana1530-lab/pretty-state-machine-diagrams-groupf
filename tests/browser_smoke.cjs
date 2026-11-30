@@ -67,7 +67,10 @@ async function checkApp(browser) {
   await page.locator("#drawing svg").waitFor();
   await page.screenshot({path:path.join(output,"web-app.png")});
   const horizontal = await page.locator("#drawing svg").getAttribute("viewBox");
-  const transform = () => page.locator("#drawing").evaluate(item => item.style.transform);
+  const transform = () => page.locator("#drawing").evaluate(async item => {
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    return item.style.transform;
+  });
   const initial = await transform();
   await page.locator("#zoom-in").click();
   assert.notEqual(await transform(), initial);
@@ -169,13 +172,28 @@ async function checkAdvanced(browser) {
   await page.locator("#mode").selectOption("fast");
   await page.locator("#compare").uncheck();
   await page.locator("#generate").click();
+  await page.waitForFunction(()=>!document.querySelector("#generate").disabled);
   await page.locator("#minimap").waitFor();
   const window = page.locator("#mini-window");
-  const before = await window.getAttribute("x");
-  await page.locator("#mini-svg").click({position:{x:15,y:28}});
-  assert.notEqual(await window.getAttribute("x"),before);
+  const minimapX = () => window.evaluate(async node=>{
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    return node.getAttribute("x");
+  });
+  const before = await minimapX();
+  await page.locator("#mini-svg").scrollIntoViewIfNeeded();
+  const mapPoint=await page.locator("#mini-svg").evaluate(map=>{
+    const bounds=map.viewBox.baseVal;
+    const point=new DOMPoint(bounds.x+bounds.width*.72,bounds.y+bounds.height*.5)
+      .matrixTransform(map.getScreenCTM());
+    return {x:point.x,y:point.y};
+  });
+  await page.mouse.click(mapPoint.x,mapPoint.y);
+  assert.notEqual(await minimapX(),before,JSON.stringify({mapPoint,
+    hit:await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.outerHTML.slice(0,240),mapPoint),
+    camera:await page.evaluate(()=>({center:camera.center,visible:camera.visible,content:camera.content})),
+    canvas:await page.locator("#canvas").boundingBox(),map:await page.locator("#mini-svg").boundingBox()}));
   await page.locator("#mini-fit").click();
-  assert.equal(await window.getAttribute("x"),before);
+  assert.equal(await minimapX(),before);
   await page.setViewportSize({width:390,height:844});
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.deepEqual(errors,[]);

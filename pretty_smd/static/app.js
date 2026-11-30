@@ -41,7 +41,7 @@ const allowedSvg = new Set(["svg", "title", "desc", "defs", "marker", "path", "r
   "line", "circle", "text", "tspan", "polyline"]);
 let samples = {};
 let current = null;
-let view = {x: 0, y: 0, scale: 1, width: 1, height: 1};
+const camera = new DiagramCamera(canvas,drawing,drawViewport);
 let drag = null;
 let busy = false;
 let displayed = null;
@@ -82,33 +82,15 @@ function diagnostics(items) {
   if (items.length) el("diagnostics").open = true;
 }
 
-function updateView() {
-  drawing.style.transform = "translate(" + view.x + "px," + view.y + "px) scale(" + view.scale + ")";
-  const window = el("mini-window");
-  if (window && displayed) {
-    const bounds = displayed.layout.viewport;
-    window.setAttribute("x",bounds.x-view.x/view.scale);
-    window.setAttribute("y",bounds.y-view.y/view.scale);
-    window.setAttribute("width",canvas.clientWidth/view.scale);
-    window.setAttribute("height",canvas.clientHeight/view.scale);
+function drawViewport(viewport) {
+  const percent=viewport.scale*100;
+  el("zoom-level").textContent=(percent<10 ? percent.toFixed(1) : Math.round(percent))+"%";
+  const window=el("mini-window");
+  if (window) for (const [key,value] of Object.entries(viewport.visible)) window.setAttribute(key,value);
+  if (drag?.ghost && drag.next) {
+    drag.ghost.setAttribute("x",drag.next.x);
+    drag.ghost.setAttribute("y",drag.next.y);
   }
-}
-
-function fit() {
-  if (!current) return;
-  view.scale = Math.min(2, (canvas.clientWidth - 30) / view.width, (canvas.clientHeight - 30) / view.height);
-  view.x = (canvas.clientWidth - view.scale * view.width) / 2;
-  view.y = (canvas.clientHeight - view.scale * view.height) / 2;
-  updateView();
-}
-
-function zoom(factor, x = canvas.clientWidth/2, y = canvas.clientHeight/2) {
-  if (!current) return;
-  const previous = view.scale;
-  view.scale = Math.min(8, Math.max(.025, view.scale * factor));
-  view.x = x - (x - view.x) * view.scale / previous;
-  view.y = y - (y - view.y) * view.scale / previous;
-  updateView();
 }
 
 function mount(svg) {
@@ -124,7 +106,7 @@ function mount(svg) {
   drawing.replaceChildren(document.importNode(parsed.documentElement, true));
 }
 
-function show(result) {
+function show(result,{preserve=false}={}) {
   current = result;
   focused = null;
   selectedStates = new Set();
@@ -138,19 +120,17 @@ function show(result) {
   }
   tree();
   diagnostics(result.diagnostics);
-  showVersion(false);
+  showVersion(false,{preserve});
 }
 
-function showVersion(before) {
+function showVersion(before,{preserve=true}={}) {
   const result = before ? current.baseline : (projection || current);
   if (!result) return;
   mount(result.svg);
   displayed = result;
   el("before").setAttribute("aria-pressed",String(before));
   el("after").setAttribute("aria-pressed",String(!before));
-  const viewport = result.layout.viewport;
-  view.width = viewport.width;
-  view.height = viewport.height;
+  camera.setScene(drawing.firstElementChild,result.layout,{preserve:preserve && Boolean(camera.content)});
   el("empty").hidden = true;
   el("download").disabled = false;
   if (!focused) el("item").textContent = tr("點選狀態或轉移查看資料。");
@@ -192,7 +172,6 @@ function showVersion(before) {
   }
   minimap();
   highlight();
-  fit();
   editorControls();
 }
 
@@ -310,7 +289,7 @@ function tree() {
     const control = document.createElement("button");
     control.type = "button";
     control.textContent = text;
-    control.addEventListener("click",() => selectItem(id,field));
+    control.addEventListener("click",() => locateItem(id,field));
     item.append(control);
     return item;
   }
@@ -352,23 +331,61 @@ function tree() {
   }
 }
 
+async function locateItem(id,field) {
+  const owners=[];
+  function search(regions,path,field,identifier) {
+    for (const region of regions) {
+      if (region[field].some(item=>item.id===identifier)) { owners.push(...path); return true; }
+      for (const state of region.vertices)
+        if (search(state.regions || [],[...path,state.id],field,identifier)) return true;
+    }
+    return false;
+  }
+  search(current.model.regions,[],field,id);
+  const edge=field==="transitions";
+  const item=findInRegions(current.model.regions,id,field);
+  if (edge && item) for (const endpoint of [item.sourceId,item.targetId])
+    search(current.model.regions,[],"vertices",endpoint);
+  if (displayed===current.baseline && !displayed.layout[field==="vertices"?"nodes":"edges"][id]) showVersion(false);
+  const blockers=collapsed.filter(key=>owners.includes(key));
+  if (blockers.length && displayed!==current.baseline) {
+    const expanded=await changeScene("collapse",{collapsed:collapsed.filter(key=>!blockers.includes(key))});
+    if (!expanded) return;
+  }
+  selectItem(id,field);
+  const elements=[...drawing.querySelectorAll(edge?"[data-edge-id]":"[data-node-id],[data-node-label-id]")]
+    .filter(item=>(item.dataset.edgeId || item.dataset.nodeId || item.dataset.nodeLabelId)===id);
+  const geometry=displayed.layout[edge?"edges":"nodes"][id];
+  const fallback=geometry?.bounds || geometry?.labelBounds;
+  camera.locate(unionBoxes(elements.map(measuredBox)) || fallback);
+}
+
+let minimapPreference=null;
 function minimap() {
-  const map = el("mini-svg");
+  const map=el("mini-svg");
   map.replaceChildren();
-  const geometry = displayed.layout;
-  el("minimap").hidden = Object.keys(geometry.nodes).length < 18;
-  if (el("minimap").hidden) return;
-  const v = geometry.viewport;
+  const geometry=displayed.layout;
+  const visible=minimapPreference ?? Object.keys(geometry.nodes).length>=18;
+  el("minimap").hidden=!visible;
+  el("minimap-toggle").setAttribute("aria-pressed",String(visible));
+  if (!visible) return;
+  const v=camera.content;
   map.setAttribute("viewBox",[v.x,v.y,v.width,v.height].join(" "));
-  const box = (b,css) => {
-    const r = document.createElementNS(ns,"rect");
-    for (const key of ["x","y","width","height"]) r.setAttribute(key,b[key]);
-    r.setAttribute("class",css);
-    map.append(r);
-    return r;
+  const box=(bounds,css)=>{
+    const item=document.createElementNS(ns,"rect");
+    for (const key of ["x","y","width","height"]) item.setAttribute(key,bounds[key]);
+    item.setAttribute("class",css);
+    map.append(item);
+    return item;
   };
+  for (const part of Object.values(geometry.edges)) {
+    const edge=document.createElementNS(ns,"polyline");
+    edge.setAttribute("points",part.points.map(({x,y})=>x+","+y).join(" "));
+    edge.setAttribute("class","mini-edge");
+    map.append(edge);
+  }
   for (const part of Object.values(geometry.nodes)) box(part.bounds,"mini-node");
-  box(v,"mini-window").id = "mini-window";
+  box(camera.visible,"mini-window").id="mini-window";
 }
 
 el("generate").addEventListener("click", generate);
@@ -401,10 +418,10 @@ if (inBrowser) {
 }
 el("format").addEventListener("change", formatControls);
 el("algorithm").addEventListener("change", formatControls);
-el("before").addEventListener("click",() => showVersion(true));
-el("after").addEventListener("click",() => showVersion(false));
+el("before").addEventListener("click",() => showVersion(true,{preserve:!camera.fitOnResize}));
+el("after").addEventListener("click",() => showVersion(false,{preserve:!camera.fitOnResize}));
 el("search").addEventListener("input",tree);
-el("mini-fit").addEventListener("click",fit);
+el("mini-fit").addEventListener("click",()=>camera.fit());
 function saveFile(contents,type,name) {
   const url = URL.createObjectURL(new Blob([contents],{type}));
   const link = document.createElement("a");
@@ -456,16 +473,6 @@ el("load-settings").addEventListener("change",async event => {
     event.target.value = "";
   }
 });
-el("mini-svg").addEventListener("click",event => {
-  const map = el("mini-svg");
-  const matrix = map.getScreenCTM();
-  if (!matrix || !displayed) return;
-  const point = new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
-  const bounds = displayed.layout.viewport;
-  view.x = canvas.clientWidth/2-(point.x-bounds.x)*view.scale;
-  view.y = canvas.clientHeight/2-(point.y-bounds.y)*view.scale;
-  updateView();
-});
 el("example").addEventListener("change", () => {
   const sample = samples[el("example").value];
   if (!sample) return;
@@ -502,73 +509,7 @@ el("theme").addEventListener("click", () => {
   el("theme").setAttribute("aria-pressed", String(dark));
   el("theme").textContent = tr(dark ? "淺色模式" : "深色模式");
 });
-el("fit").addEventListener("click", fit);
-el("reset").addEventListener("click", () => {
-  view.x = 16; view.y = 16; view.scale = 1; updateView();
-});
-el("zoom-in").addEventListener("click", () => zoom(1.25));
-el("zoom-out").addEventListener("click", () => zoom(.8));
-el("fullscreen").addEventListener("click", async () => {
-  if (document.fullscreenElement) await document.exitFullscreen();
-  else if (el("viewer").requestFullscreen) await el("viewer").requestFullscreen();
-});
-document.addEventListener("fullscreenchange", fit);
-canvas.addEventListener("wheel", event => {
-  if (!current) return;
-  event.preventDefault();
-  const rect = canvas.getBoundingClientRect();
-  zoom(event.deltaY < 0 ? 1.13 : .89, event.clientX-rect.left, event.clientY-rect.top);
-}, {passive: false});
-canvas.addEventListener("pointerdown", event => {
-  if (!current || event.button!==0 || event.target.closest("#minimap")) return;
-  const node = event.target.closest("[data-node-id], [data-node-label-id]");
-  const id = !el("edit-mode").disabled && el("edit-mode").checked && (node?.dataset.nodeId || node?.dataset.nodeLabelId);
-  drag = {x:event.clientX,y:event.clientY,vx:view.x,vy:view.y,moved:false,id,scale:view.scale};
-  if (id) {
-    drag.bounds = current.layout.nodes[id].bounds;
-    drag.locked = Object.hasOwn(locked,id);
-  }
-});
-canvas.addEventListener("pointermove", event => {
-  if (!drag) return;
-  const dx = event.clientX-drag.x, dy = event.clientY-drag.y;
-  if (!drag.moved && Math.hypot(dx,dy) < 4) return;
-  if (!drag.moved) {
-    canvas.setPointerCapture(event.pointerId);
-    if (drag.id && !drag.locked) {
-      drag.ghost = document.createElementNS(ns,"rect");
-      drag.ghost.classList.add("node-ghost");
-      drag.ghost.setAttribute("width",drag.bounds.width);
-      drag.ghost.setAttribute("height",drag.bounds.height);
-      drawing.querySelector("svg").append(drag.ghost);
-    }
-  }
-  drag.moved = true;
-  canvas.classList.add("dragging");
-  if (drag.id) {
-    drag.next = {x:drag.bounds.x+dx/drag.scale,y:drag.bounds.y+dy/drag.scale};
-    drag.ghost?.setAttribute("x",drag.next.x);
-    drag.ghost?.setAttribute("y",drag.next.y);
-  } else {
-    view.x = drag.vx + dx; view.y = drag.vy + dy; updateView();
-  }
-});
-canvas.addEventListener("pointerup", event => {
-  if (drag?.id && drag.next && drag.locked) el("edit-status").textContent = tr("此節點已鎖定。");
-  if (drag?.id && drag.next && !drag.locked) {
-    selectItem(drag.id,"vertices");
-    changeScene("edit",{moves:{[drag.id]:drag.next},locked});
-  }
-  if (drag && !drag.moved) inspect(event.target,event.shiftKey);
-  drag?.ghost?.remove();
-  drag = null; canvas.classList.remove("dragging");
-});
-canvas.addEventListener("pointercancel", () => {
-  drag?.ghost?.remove(); drag = null; canvas.classList.remove("dragging");
-});
-canvas.addEventListener("keydown", event => {
-  if (event.key === "Enter" || event.key === " ") { event.preventDefault(); inspect(event.target,event.shiftKey); }
-});
+connectViewport();
 async function pngFrom(result) {
   const {width,height} = result.layout.viewport;
   const scale = Math.min(2,4096/width,4096/height,Math.sqrt(12_000_000/(width*height)));

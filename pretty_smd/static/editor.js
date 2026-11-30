@@ -45,22 +45,14 @@ function remember() {
   redoHistory.length = 0;
 }
 
-function renderEditor(focus=focused, keepView=false) {
-  const previous = {...view};
-  const viewport = displayed?.layout.viewport;
+function renderEditor(focus=focused, keepView=true) {
   const selection = [...selectedStates];
-  show(current);
+  show(current,{preserve:keepView});
   if (focus && Object.hasOwn(focus.edge?displayed.layout.edges:displayed.layout.nodes,focus.id))
     selectItem(focus.id,focus.edge?"transitions":"vertices");
   if (focus && !focus.edge && focused) {
     for (const key of selection) if (Object.hasOwn(displayed.layout.nodes,key)) selectedStates.add(key);
     highlight();
-  }
-  if (keepView && viewport) {
-    view = {...view,...previous,width:view.width,height:view.height};
-    view.x += (displayed.layout.viewport.x-viewport.x)*view.scale;
-    view.y += (displayed.layout.viewport.y-viewport.y)*view.scale;
-    updateView();
   }
   editorControls();
   saveLocal();
@@ -109,7 +101,7 @@ async function acceptGeneration(result,settings,epoch,preserveEdits) {
   collapsed = retainedFold;
   projection = nextProjection;
   layoutSettings = settings;
-  renderEditor(null);
+  renderEditor(null,false);
   return true;
 }
 
@@ -127,13 +119,14 @@ async function changeScene(action,details) {
       collapsed = details.collapsed;
       projection = collapsed.length ? result : null;
     }
-    renderEditor(focused,action==="edit");
+    renderEditor(focused);
     const counts = result.edit;
     const folded = Object.values(result.summary || {}).reduce(([vertices,edges],item)=>
       [vertices+item.vertices,edges+item.internal_transitions],[0,0]);
     el("edit-status").textContent = counts
       ? tr("重新路由") + ": " + counts.rerouted + " · " + tr("其他節點位移") + ": " + counts.unaffected_displacement
       : tr("已隱藏的內部節點") + ": " + folded[0] + " · " + tr("內部轉移") + ": " + folded[1];
+    return true;
   } catch (error) {
     el("edit-status").textContent = error.message;
   } finally {
@@ -196,7 +189,7 @@ async function restoreWorkspace(source) {
     layoutSettings = {algorithm:workspace.algorithm,mode:workspace.mode,options:workspace.options,flags:workspace.flags};
     syncSettings(layoutSettings);
     syncSource(result.model);
-    renderEditor(null);
+    renderEditor(null,false);
     el("edit-status").textContent = tr("工作區已載入。");
   } catch (error) {
     el("edit-status").textContent = error.message;
@@ -287,6 +280,9 @@ const english = new Map(Object.entries({
   "下載排版設定":"Download settings","載入排版設定":"Open settings","生成狀態機圖":"Generate diagram",
   "驗證":"Validate","格式化 JSON":"Format JSON","取消運算":"Cancel","驗證與診斷":"Validation and diagnostics",
   "圖形預覽":"Diagram preview","縮小":"Zoom out","放大":"Zoom in","適合畫面":"Fit","重設":"Reset view","全螢幕":"Fullscreen",
+  "找回圖形":"Find diagram","縮放比例":"Zoom percentage","縮圖":"Minimap","平移模式":"Pan mode",
+  "輸入面板":"Input panel","輸入面板寬度":"Input panel width","畫布設定":"Canvas settings",
+  "畫布高度":"Canvas height","顯示格線":"Show grid",
   "拖曳節點":"Drag states","鎖定節點":"Lock state","解除鎖定":"Unlock state","收合複合狀態":"Collapse composite",
   "展開複合狀態":"Expand composite","復原":"Undo","重做":"Redo","恢復自動排版":"Restore automatic layout",
   "選擇案例或貼上 JSON，然後生成狀態機圖。":"Choose an example or paste JSON, then generate the diagram.",

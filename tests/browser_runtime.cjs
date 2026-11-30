@@ -7,6 +7,7 @@ const path = require("node:path");
 const http = require("node:http");
 const {spawnSync} = require("node:child_process");
 const playwright = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const {viewportChecks,pinch,geometry} = require("./browser_viewport.cjs");
 
 const site = path.resolve(process.argv[2] || "dist");
 let serving = site;
@@ -18,17 +19,27 @@ const types = {".js":"text/javascript",".html":"text/html",".css":"text/css",
   ".wasm":"application/wasm",".json":"application/json",".svg":"image/svg+xml"};
 let shell;
 let originDisconnected = false;
+let simulatedRelease = "";
 
 async function openServer() {
   const server = http.createServer(async (req,res) => {
     if (originDisconnected) {res.destroy();return;}
     const url = new URL(req.url,"http://localhost");
     if (!url.pathname.startsWith(prefix) || req.method!=="GET") {res.writeHead(404).end();return;}
-    const file = decodeURIComponent(url.pathname.slice(prefix.length));
+    const requested = decodeURIComponent(url.pathname.slice(prefix.length));
+    const variant = /^assets\/([a-f0-9]+)-(previous|current)\/(.+)$/.exec(requested);
+    const file = variant ? "assets/"+variant[1]+"/"+variant[3] : requested;
     const abs = path.resolve(serving,file.endsWith("/") || !file ? file+"index.html" : file);
     if (!abs.startsWith(serving+path.sep)) {res.writeHead(404).end();return;}
     try {
-      const body = await fs.readFile(abs);
+      let body = await fs.readFile(abs);
+      if (simulatedRelease && ["","index.html","offline-manifest.js","sw.js"].includes(file)) {
+        body = Buffer.from(body.toString("utf8").replace(/assets\/([a-f0-9]+)\//g,
+          (_,stamp)=>"assets/"+stamp+"-"+simulatedRelease+"/").replace(/("version":\s*")([a-f0-9]+)"/,
+          (_,prefix,stamp)=>prefix+stamp+"-"+simulatedRelease+'"'));
+      }
+      if (variant && variant[3]==="camera.js")
+        body = Buffer.concat([body,Buffer.from("\nwindow.viewportRelease = '"+variant[2]+"';")]);
       const mime = types[path.extname(abs)] || "application/octet-stream";
       if (delay && /^(runtime|engine)\//.test(file)) await new Promise(resolve=>setTimeout(resolve,delay));
       res.writeHead(200,{"Content-Type":mime,"Content-Length":body.length});
@@ -122,7 +133,11 @@ async function smoke(browser) {
     assert.equal(download.suggestedFilename(),filename);
     const content = await fs.readFile(await download.path());
     if (type==="png") assert.equal(content.subarray(0,8).toString("hex"),"89504e470d0a1a0a");
-    else if (type==="svg") assert.match(content.toString("utf8"),/<svg/);
+    else if (type==="svg") {
+      assert.match(content.toString("utf8"),/<svg/);
+      assert.match(content.toString("utf8"),/<rect [^>]*width="100%" height="100%"/);
+      assert.doesNotMatch(content.toString("utf8"),/data-canvas-background/);
+    }
     else {
       const parsed = JSON.parse(content.toString("utf8"));
       if (type==="model") assert.equal(parsed.schemaVersion,"0.1.0-draft");
@@ -186,8 +201,10 @@ async function responsive(browser) {
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       const before = await page.locator("#drawing").getAttribute("style");
       await page.locator("#zoom-in").tap();
+      await geometry(page);
       assert.notEqual(await page.locator("#drawing").getAttribute("style"),before);
       await page.locator("#fit").tap();
+      if (["chromium","edge"].includes(target)) await pinch(page);
       await page.screenshot({path:path.join(output,name+".png"),fullPage:true});
     } finally { await context.close(); }
   }
@@ -218,6 +235,70 @@ async function profile(browser) {
     }
   }
   await fs.writeFile(path.join(output,"startup.json"),JSON.stringify({browser:browser.version(),delay,samples},null,2));
+}
+
+async function cacheUpdate(browser) {
+  const context=await browser.newContext();
+  try {
+    simulatedRelease="previous";
+    const oldPage=await context.newPage();
+    await oldPage.goto(shell+"?case=linear");
+    await oldPage.locator("#offline-download").click();
+    await oldPage.waitForFunction(()=>navigator.serviceWorker.controller,{},{timeout:90000});
+    assert.equal(await oldPage.evaluate(()=>window.viewportRelease),"previous");
+    simulatedRelease="current";
+    const installedWorker=context.waitForEvent("serviceworker");
+    await oldPage.evaluate(async()=>{ await (await navigator.serviceWorker.getRegistration()).update(); });
+    const nextWorker=await installedWorker;
+    await oldPage.evaluate(async()=>{
+      const deadline=Date.now()+90000;
+      while ((await navigator.serviceWorker.getRegistration()).waiting?.state!=="installed") {
+        if (Date.now()>deadline) throw new Error("The new offline bundle did not finish installing.");
+        await new Promise(resolve=>setTimeout(resolve,25));
+      }
+    });
+    // Existing tabs keep a complete old asset set until they close.
+    assert.equal(await oldPage.evaluate(()=>window.viewportRelease),"previous");
+    await oldPage.close();
+    await nextWorker.evaluate(async()=>{
+      while (self.registration.waiting || self.registration.active?.state!=="activated")
+        await new Promise(resolve=>setTimeout(resolve,25));
+    });
+    const next=await context.newPage();
+    await next.goto(shell+"?case=linear");
+    await next.evaluate(async()=>{
+      const deadline=Date.now()+30000;
+      while (true) {
+        const names=await caches.keys();
+        const active=(await navigator.serviceWorker.getRegistration())?.active;
+        if (active?.state==="activated" && navigator.serviceWorker.controller===active &&
+            names.some(name=>name.endsWith("-current")) && !names.some(name=>name.endsWith("-previous"))) return;
+        if (Date.now()>deadline) throw new Error("The new offline bundle did not activate.");
+        await new Promise(resolve=>setTimeout(resolve,25));
+      }
+    });
+    originDisconnected=true;
+    await next.reload();
+    const release=await next.evaluate(async()=>{
+      const names=await caches.keys();
+      const name=names.find(key=>key.endsWith("-current"));
+      const current=name ? await caches.open(name) : null;
+      const index=await current?.match(new URL("./index.html",location.href));
+      return {executed:window.viewportRelease,
+        names,controller:navigator.serviceWorker.controller?.state,
+        scripts:[...document.scripts].map(script=>script.src),
+        cachedIndex:(await index?.text())?.match(/assets\/[a-f0-9]+-\w+\/camera\.js/)?.[0],
+        cachedAssets:(await current?.keys())?.filter(key=>key.url.endsWith("/camera.js")).map(key=>key.url)};
+    });
+    assert.equal(release.executed,"current",JSON.stringify(release));
+    await next.locator("#generate").click();
+    await next.locator("#drawing svg").waitFor({timeout:65000});
+    console.log("Service worker transition retained the previous bundle until tab close, then served the new camera offline.");
+  } finally {
+    simulatedRelease="";
+    originDisconnected=false;
+    await context.close();
+  }
 }
 
 async function parity(browser,withStress) {
@@ -298,6 +379,7 @@ async function editor(browser) {
   const id = initial.model.regions[0].vertices.find(item=>item.kind==="state").id;
   const node = page.locator('[data-node-id="'+id+'"]');
   await page.locator("#edit-mode").check();
+  const initialView = await geometry(page);
   await node.scrollIntoViewIfNeeded();
   const pos = await node.boundingBox();
   await page.evaluate(()=>{
@@ -324,6 +406,9 @@ async function editor(browser) {
       throw new Error(error.message+" "+JSON.stringify({pos,state,errors}));
     });
   assert.match(await page.locator("#edit-status").textContent(),/Rerouted/);
+  const afterDrag = await geometry(page);
+  exact(afterDrag.center,initialView.center,"camera center after dragging");
+  exact(afterDrag.scale,initialView.scale,"camera scale after dragging");
   const moved = await page.evaluate(()=>({model:current.model,layout:current.layout,edit:current.edit,quality:current.quality}));
   exact(moved.model,initial.model);
   assert.notEqual(moved.layout.nodes[id].bounds.y,initial.layout.nodes[id].bounds.y);
@@ -424,6 +509,8 @@ async function main() {
     browser = await engine.launch(launch);
     console.log("Browser",target,browser.version());
     if (process.env.P57_PROFILE_ONLY) { await profile(browser); return; }
+    if (process.env.P57_CACHE_ONLY) { await cacheUpdate(browser); return; }
+    if (process.env.P57_VIEWPORT_ONLY) { await viewportChecks(browser,shell,output); return; }
     let boot = null;
     if (!process.env.P57_BENCHMARK_ONLY) {
       if (!process.env.P57_EDITOR_ONLY) {
@@ -432,6 +519,8 @@ async function main() {
       }
       await editor(browser);
       await responsive(browser);
+      await viewportChecks(browser,shell,output);
+      if (target==="chromium" && !process.env.P57_LIVE) await cacheUpdate(browser);
       console.log("ELK, Hybrid, editor, workspace and offline passed.");
     }
     if (!process.env.P57_SMOKE_ONLY) await parity(browser,Boolean(process.env.P57_STRESS));

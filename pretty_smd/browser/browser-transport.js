@@ -6,7 +6,8 @@
   let pending = null;
   let ready = false;
   let observer = () => {};
-  const root = new URL("./",document.currentScript.src);
+  const scripts = new URL("./",document.currentScript.src);
+  const root = new URL("./",document.baseURI);
 
   function failure(code,message,status=422) {
     return {ok:false,status,body:{diagnostics:[{severity:"error",code,path:"",message}]}};
@@ -29,7 +30,7 @@
     finish(failure(code,message,status));
   }
   function start() {
-    worker = new Worker(new URL("engine-worker.js",root),{name:"pretty-smd-python"});
+    worker = new Worker(new URL("engine-worker.js",scripts),{name:"pretty-smd-python"});
     const instance = worker;
     worker.onmessage = event => {
       const data = event.data;

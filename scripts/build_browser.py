@@ -124,18 +124,30 @@ def build(output,wheel,cache):
     destination = output/"engine"/digest[:16]/wheel.name
     destination.parent.mkdir(parents=True,exist_ok=True)
     destination.write_bytes(wheel_data)
-    for name in ("app.css","app.js","editor.js"):
-        shutil.copyfile(ROOT/"pretty_smd/static"/name,output/name)
+    static = ROOT/"pretty_smd/static"
+    browser = ROOT/"pretty_smd/browser"
+    sources = [static/name for name in ("app.css","camera.js","app.js","editor.js")]
+    sources.extend((browser/"browser-transport.js",browser/"engine-worker.js"))
+    revision = sha256(digest.encode()+b"".join(src.read_bytes() for src in sources)).hexdigest()[:16]
+    asset_path = f"assets/{revision}"
+    assets = output/asset_path
+    assets.mkdir(parents=True,exist_ok=True)
+    for src in sources:
+        shutil.copyfile(src,assets/src.name)
     html = (ROOT/"pretty_smd/static/index.html").read_text(encoding="utf-8")
     html = html.replace('href="/app.css"','href="./app.css"').replace('src="/editor.js"','src="./editor.js"')
-    html = html.replace('<script src="/app.js" defer></script>',
+    html = html.replace('src="/camera.js"','src="./camera.js"')
+    html = html.replace('<head>','<head>\n'
                         '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; '
                         'script-src \'self\' \'wasm-unsafe-eval\'; style-src \'self\'; connect-src \'self\'; '
-                        'worker-src \'self\'; img-src \'self\' blob:; base-uri \'none\'; object-src \'none\'">\n'
+                        'worker-src \'self\'; img-src \'self\' blob:; base-uri \'none\'; object-src \'none\'">')
+    html = html.replace('<script src="/app.js" defer></script>',
                         '<script src="./browser-transport.js" defer></script>\n'
                         '<script src="./app.js" defer></script>')
     html = html.replace('<label for="language">', '<a class="header-link" href="./gallery/">Gallery</a>\n    <label for="language">')
     html = html.replace('</body>','<footer><a href="./THIRD_PARTY.txt">Third-party licenses</a></footer>\n</body>')
+    for src in sources:
+        html = html.replace(f'"./{src.name}"',f'"./{asset_path}/{src.name}"')
     (output/"index.html").write_text(html,encoding="utf-8")
     gallery = output/"gallery/index.html"
     html = gallery.read_text(encoding="utf-8").replace(
@@ -145,8 +157,6 @@ def build(output,wheel,cache):
         '</figure>')
     html = html.replace('    </div>\n    <noscript>',f'      {hybrid_card}\n    </div>\n    <noscript>')
     gallery.write_text(html,encoding="utf-8")
-    for src in sorted((ROOT/"pretty_smd/browser").glob("*.js")):
-        shutil.copyfile(src,output/src.name)
     examples = {}
     for revision in ("p1","p2"):
         examples.update({name:model for name,model in json.loads(resource(f"mock-converter-{revision}.json")).items()
@@ -174,16 +184,21 @@ def build(output,wheel,cache):
               "wheel":destination.relative_to(output).as_posix(),"wheelSha256":digest,
               "runtimeBytes":sum(path.stat().st_size for path in runtime.iterdir()),
               "wheelBytes":len(wheel_data),"dependencies":packages}
-    (output/"runtime-config.js").write_text("self.PRETTY_RUNTIME="+json.dumps(config)+";\n",encoding="utf-8")
+    runtime_config = dict(config,siteRoot="../../")
+    (assets/"runtime-config.js").write_text("self.PRETTY_RUNTIME="+json.dumps(runtime_config)+";\n",encoding="utf-8")
     write_json(output/"runtime-metadata.json",config)
     paths = [path for path in sorted(output.rglob("*")) if path.is_file()
              and path.name not in (".nojekyll","sw.js","offline-manifest.js")
+             and (not path.is_relative_to(output/"assets") or path.is_relative_to(assets))
              and (path.suffix!=".whl" or path==destination or path.is_relative_to(runtime))]
     hashes = {path.relative_to(output).as_posix():sha256(path.read_bytes()).hexdigest() for path in paths}
     manifest = {"version":sha256(json.dumps(hashes).encode()).hexdigest()[:20],
                 "files":list(hashes)}
-    (output/"offline-manifest.js").write_text("self.PRETTY_OFFLINE="+json.dumps(manifest)+";\n",
-                                             encoding="utf-8")
+    manifest_script = "self.PRETTY_OFFLINE="+json.dumps(manifest)+";\n"
+    (output/"offline-manifest.js").write_text(manifest_script,encoding="utf-8")
+    service_worker = (browser/"sw.js").read_text(encoding="utf-8")
+    (output/"sw.js").write_text(service_worker.replace('importScripts("./offline-manifest.js");',manifest_script),
+                                encoding="utf-8")
     (output/".nojekyll").touch()
     print(f"Pyodide {VERSION}, {config['runtimeBytes']:,} runtime/dependency bytes; wheel {len(wheel_data):,} bytes.")
     return config

@@ -12,6 +12,8 @@
 
 [課堂快速入門](docs/TEACHER_QUICKSTART.md) · [最終驗收與合併順序](docs/FINAL_INTEGRATION.md) · [Experimental v0.3.0 發行草稿](docs/RELEASE-0.3.0.md)
 
+在預覽區按「找回圖形」可回到完整視野。Ctrl／Cmd＋滾輪或雙指可縮放。畫布支援縮圖、搜尋定位、全螢幕及可調整的面板。 [畫布操作與驗收](docs/CANVAS_VIEWPORT.md)
+
 ![Chromium 實測的狀態機編輯器與收合畫面](benchmarks/phase57/editor.png)
 
 ### 本機 CLI 與 SDK
