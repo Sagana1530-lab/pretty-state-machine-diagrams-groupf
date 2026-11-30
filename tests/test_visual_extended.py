@@ -103,3 +103,17 @@ class ExtendedVisualTests(TestCase):
         self.assertNotIn("displayName",composite["regions"][1])
         self.assertEqual(orthogonal["layout"]["nodes"]["a"],scene.layout["nodes"]["a"])
         validate_scene(orthogonal["model"],orthogonal["layout"])
+
+    def test_auto_label_keeps_manual_route_and_allocator_reserves_model_id(self):
+        scene=roomy_scene()
+        points=deepcopy(scene.layout["edges"]["ab"]["points"])
+        points[1]["x"]=points[2]["x"]=300
+        routed=self.apply(scene,[{"type":"route","id":"ab","points":points}])
+        result=self.apply(SimpleNamespace(**routed),[{"type":"autoLabel","id":"ab"}])
+        self.assertEqual(result["layout"]["edges"]["ab"]["points"],points)
+        from pretty_smd.pipeline import generate
+        model=deepcopy(scene.model)
+        model["id"]="state-1"
+        source=generate(model)
+        created=self.apply(source,[{"type":"create","regionId":"root","element":{"kind":"state"},"x":700,"y":100}])
+        self.assertNotEqual(created["created"][0],model["id"])

@@ -241,6 +241,10 @@ def transaction(model, geometry, operations, *, options, locked=None, timeout=8,
     validate_locks(geometry,locked)
     if not isinstance(operations,list) or not 1<=len(operations)<=100:
         raise InputError("Use one to 100 editor operations.")
+    for operation in operations:
+        validate_operation(operation)
+    if len(operations)>1 and any(operation["type"] in ("replaceModel","replaceLayout") for operation in operations):
+        raise InputError("Apply a JSON replacement as a standalone transaction or import a full Workspace.")
     model, geometry = deepcopy(model),deepcopy(geometry)
     provenance = deepcopy({} if provenance is None else provenance)
     validate_provenance(provenance)
@@ -250,6 +254,7 @@ def transaction(model, geometry, operations, *, options, locked=None, timeout=8,
     for operation in operations:
         validate_operation(operation)
         elements,owners,parents = index_model(model)
+        allocated={**elements,model["id"]:{}}
         kind,key = operation.get("type"),operation.get("id")
         if kind=="replaceModel":
             replacement=load_json(operation["text"]) if "text" in operation else operation["model"]
@@ -367,7 +372,7 @@ def transaction(model, geometry, operations, *, options, locked=None, timeout=8,
                 raise InputError("Select a Composite State to add an Orthogonal Region.")
             if key in locked:
                 raise InputError("Unlock the Composite before adding a Region.")
-            rid=fresh_id(elements,"region")
+            rid=fresh_id(allocated,"region")
             region={"id":rid,"vertices":[],"transitions":[]}
             old=geometry["regions"][item["regions"][-1]["id"]]["bounds"]
             b=geometry["nodes"][key]["bounds"]
@@ -391,7 +396,7 @@ def transaction(model, geometry, operations, *, options, locked=None, timeout=8,
             item=deepcopy(operation.get("element",{}))
             if not isinstance(item,dict) or set(item)&{"id","regions"}:
                 raise InputError("The editor allocates IDs and Composite Regions.")
-            key=fresh_id(elements,"transition" if "sourceId" in item else "state")
+            key=fresh_id(allocated,"transition" if "sourceId" in item else "state")
             item["id"]=key
             created.append(key)
             if "sourceId" in item:
@@ -403,7 +408,7 @@ def transaction(model, geometry, operations, *, options, locked=None, timeout=8,
                 affected.add(key)
             else:
                 if item.get("kind")=="composite":
-                    rid=fresh_id(elements,"region")
+                    rid=fresh_id(allocated,"region")
                     item["regions"]=[{"id":rid,"vertices":[],"transitions":[]}]
                 owner["vertices"].append(item)
                 prepare_model(model,input_format="smd",max_vertices=max_vertices,max_edges=max_edges)
@@ -465,11 +470,11 @@ def transaction(model, geometry, operations, *, options, locked=None, timeout=8,
                 while pending:
                     current=pending.pop()
                     old=current["id"]
-                    remap[old]=fresh_id(elements,"copy")
+                    remap[old]=fresh_id(allocated,"copy")
                     current["id"]=remap[old]
                     for region in current.get("regions",()):
                         rid=region["id"]
-                        remap[rid]=fresh_id(elements,"region")
+                        remap[rid]=fresh_id(allocated,"region")
                         region["id"]=remap[rid]
                         pending.extend(region["vertices"])
                 copies.append((key,duplicate))
@@ -498,7 +503,7 @@ def transaction(model, geometry, operations, *, options, locked=None, timeout=8,
             for key,edge in edges.items():
                 if edge["sourceId"] in remap and edge["targetId"] in remap:
                     copy=deepcopy(edge)
-                    copy["id"]=fresh_id(elements,"transition")
+                    copy["id"]=fresh_id(allocated,"transition")
                     copy["sourceId"],copy["targetId"]=remap[edge["sourceId"]],remap[edge["targetId"]]
                     containing_owner(model,copy["sourceId"],copy["targetId"])["transitions"].append(copy)
                     affected.add(copy["id"])
