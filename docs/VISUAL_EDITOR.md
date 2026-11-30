@@ -20,6 +20,8 @@
 
 JSON 文件選單分開顯示 Model、Layout、Workspace、Quality 和原始輸入。圖形操作經 Python 驗證後同步 JSON；保留 textarea 游標與捲動位置。JSON 修改有 750 ms debounce，也可直接按「套用」。檢查 syntax、重複 JSON key、Schema、UML、幾何及引用。錯誤保留草稿及最後有效圖形；套用或放棄前不允許其他操作覆蓋草稿。
 
+「最近修改的 JSON 欄位」以 JSON Pointer 高亮最近交易的前 12 個欄位，避免為了選取變更文字而移動使用者游標。名稱使用 Shift+Enter 可切換多行輸入，再按儲存；既有多行名稱直接顯示為 textarea。只送出實際修改的屬性，改名不會將原有多行 Behavior 或 Trigger 拆開。
+
 已解析 Mock 生成後，編輯目標為標準 SMD。原始輸入只供參考，沒有 Process Algebra 反向轉換。Transition 以結構化 Trigger／Guard／Effect 編輯；舊 sourceText 會移到 Workspace provenance，避免遮蔽新的顯示文字。原 sourceInteractionId 及來源紀錄保留。
 
 Semantic Model 不包含座標。Layout 不包含行為語意。Camera 使用原有 Model ↔ Canvas ↔ Screen 轉換，與兩份共用 `0.1.0-draft` Schema 分離；兩份 Schema 均未修改。

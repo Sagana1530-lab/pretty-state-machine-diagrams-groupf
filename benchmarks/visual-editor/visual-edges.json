@@ -19,7 +19,12 @@
           {
             "id": "c",
             "kind": "state",
-            "displayName": "C renamed"
+            "displayName": "C renamed",
+            "behaviors": {
+              "entry": [
+                "line1()\nline2()"
+              ]
+            }
           },
           {
             "kind": "state",
@@ -49,19 +54,19 @@
     "viewport": {
       "x": 16,
       "y": 16,
-      "width": 640,
-      "height": 515.5740808557581
+      "width": 648.35,
+      "height": 515.5654774010427
     },
     "nodes": {
       "a": {
         "bounds": {
-          "x": 144,
+          "x": 152,
           "y": 144,
           "width": 100,
           "height": 48
         },
         "labelBounds": {
-          "x": 183.28,
+          "x": 191.28,
           "y": 149,
           "width": 21.439999999999998,
           "height": 20
@@ -71,11 +76,11 @@
         "bounds": {
           "x": 136,
           "y": 334,
-          "width": 100,
-          "height": 48
+          "width": 108.35,
+          "height": 76
         },
         "labelBounds": {
-          "x": 145.52,
+          "x": 149.695,
           "y": 339,
           "width": 80.96,
           "height": 20
@@ -83,30 +88,30 @@
       },
       "b": {
         "bounds": {
-          "x": 444,
-          "y": 243,
+          "x": 456.175,
+          "y": 257,
           "width": 100,
           "height": 48
         },
         "labelBounds": {
-          "x": 483.28,
-          "y": 248,
+          "x": 495.45500000000004,
+          "y": 262,
           "width": 21.439999999999998,
           "height": 20
         }
       },
       "state-1": {
         "bounds": {
-          "x": 439.5740898980035,
-          "y": 319.5740808557581,
+          "x": 439.56549540076236,
+          "y": 319.5654774010427,
           "width": 100,
           "height": 48
         }
       },
       "copy-1": {
         "bounds": {
-          "x": 439.5740898980035,
-          "y": 439.5740808557581,
+          "x": 439.56549540076236,
+          "y": 439.5654774010427,
           "width": 100,
           "height": 48
         }
@@ -117,8 +122,8 @@
         "bounds": {
           "x": 36,
           "y": 36,
-          "width": 600,
-          "height": 475.5740808557581
+          "width": 608.35,
+          "height": 475.5654774010427
         }
       }
     },
@@ -126,24 +131,24 @@
       "ab": {
         "points": [
           {
-            "x": 194,
+            "x": 202,
             "y": 192
           },
           {
-            "x": 194,
+            "x": 202,
             "y": 200
           },
           {
-            "x": 186,
+            "x": 190.175,
             "y": 200
           },
           {
-            "x": 186,
+            "x": 190.175,
             "y": 334
           }
         ],
         "labelBounds": {
-          "x": 194,
+          "x": 198.175,
           "y": 258,
           "width": 23.02,
           "height": 18
@@ -161,8 +166,8 @@
     "edge_overlap_length": 0,
     "disconnected_anchors": 0,
     "edge_bends": 2,
-    "total_edge_length": 150,
-    "diagram_area": 329967.412,
+    "total_edge_length": 153.825,
+    "diagram_area": 334266.877,
     "execution_ms": null,
     "semantic_preservation": true
   }

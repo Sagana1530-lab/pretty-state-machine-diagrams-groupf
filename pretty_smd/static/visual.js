@@ -14,6 +14,8 @@ let editorRevision=0;
 let previewFrame=0;
 const controlPool=new Map();
 let usedControls=new Set();
+const synchronized={model:null,layout:null};
+const jsonChanges={model:[],layout:[]};
 window.visualEditorReady=true;
 
 function sourceDocument(kind=el("json-kind").value) {
@@ -27,6 +29,12 @@ function sourceDocument(kind=el("json-kind").value) {
 function syncDocuments({force=false}={}) {
   if (!current) return;
   if (jsonDraft && !force) return;
+  for (const key of ["model","layout"]) {
+    if (synchronized[key]!==current[key]) {
+      jsonChanges[key]=synchronized[key] ? documentChanges(synchronized[key],current[key]) : [];
+      synchronized[key]=current[key];
+    }
+  }
   const input=el("source"),start=input.selectionStart,end=input.selectionEnd,scroll=input.scrollTop;
   const value=sourceDocument();
   if (input.value!==value) {
@@ -38,6 +46,22 @@ function syncDocuments({force=false}={}) {
   jsonDraft=false;
   el("source").readOnly=["quality","original"].includes(el("json-kind").value);
   el("json-status").textContent=tr("已同步");
+  const list=el("json-changes");list.replaceChildren();
+  const changes=jsonChanges[el("json-kind").value] || [];
+  el("json-diff").hidden=!changes.length;
+  for (const {path,value} of changes) {
+    const li=document.createElement("li"),mark=document.createElement("mark");
+    mark.textContent=path+" = "+String(JSON.stringify(value) ?? "∅").slice(0,120);
+    li.append(mark);list.append(li);
+  }
+}
+function documentChanges(before,after,path="",changes=[]) {
+  if (changes.length>=12 || Object.is(before,after)) return changes;
+  if (before && after && typeof before==="object" && typeof after==="object") {
+    for (const key of new Set([...Object.keys(before),...Object.keys(after)]))
+      documentChanges(before[key],after[key],path+"/"+key.replaceAll("~","~0").replaceAll("/","~1"),changes);
+  } else changes.push({path,value:after});
+  return changes;
 }
 
 function regionIndex(model=current?.model) {
@@ -123,6 +147,7 @@ async function applyJSON() {
 }
 
 el("source").addEventListener("input",()=>{
+  el("inline-editor").hidden=true;inlineTarget=null;
   jsonDraft=true;
   jsonValues[el("json-kind").value]=el("source").value;
   el("json-status").textContent=tr("草稿・驗證中…");
@@ -159,6 +184,7 @@ function formField(label,value,multiline=false) {
   wrapper.textContent=tr(captions[label] || label);
   const input=document.createElement(multiline?"textarea":"input");
   input.name=label; input.value=value || "";
+  input.initialValue=input.value;
   input.rows=3; input.autocomplete="off"; input.spellcheck=false;
   wrapper.append(input);
   el("property-fields").append(wrapper);
@@ -177,7 +203,15 @@ function openProperties(id) {
     formField("sourceId",item.sourceId);
     formField("targetId",item.targetId);
   } else {
-    formField("displayName",item.displayName);
+    formField("displayName",item.displayName,Boolean(item.displayName?.includes("\n")));
+    if (item.kind==="pseudostate") {
+      const label=document.createElement("label");label.textContent=tr("偽狀態類型");
+      const select=document.createElement("select");select.name="pseudostateKind";
+      for (const option of el("component-kind").options)
+        if (!["state","composite","final","transition"].includes(option.value)) select.add(new Option(option.text,option.value));
+      select.value=item.pseudostateKind;label.append(select);fields.append(label);
+      select.initialValue=select.value;
+    }
     if (item.kind==="state" || item.kind==="composite") {
       for (const name of ["entry","exit","do","defer"])
         formField(name,(item.behaviors?.[name] || []).join("\n"),true);
@@ -202,33 +236,58 @@ function positionProperties() {
   form.style.left=Math.max(8,Math.min(camera.size.width-300,point.x))+"px";
   form.style.top=Math.max(8,Math.min(camera.size.height-160,point.y))+"px";
 }
-function closeProperties() { el("inline-editor").hidden=true; inlineTarget=null; }
+function closeProperties() { el("inline-editor").hidden=true; inlineTarget=null;canvas.focus({preventScroll:true}); }
 el("inline-editor").addEventListener("submit",async event=>{
   event.preventDefault();
   if (!inlineTarget) return;
   const form=new FormData(event.target),patch={};
+  const changed=key=>{
+    const field=el("property-fields").querySelector('[name="'+key+'"]');
+    return field && field.value!==field.initialValue;
+  };
   if (inlineTarget.field==="transitions") {
-    patch.triggers=String(form.get("triggers")).split("\n").filter(Boolean);
-    if (!patch.triggers.length) patch.triggers=null;
-    for (const key of ["guard","effect","sourceId","targetId"]) patch[key]=form.get(key) || null;
+    if (changed("triggers")) {
+      patch.triggers=String(form.get("triggers")).split("\n").filter(Boolean);
+      if (!patch.triggers.length) patch.triggers=null;
+    }
+    for (const key of ["guard","effect","sourceId","targetId"])
+      if (changed(key)) patch[key]=form.get(key) || null;
   } else {
     const name=String(form.get("displayName"));
-    patch.displayName=name.trim() ? name : null;
+    if (changed("displayName")) patch.displayName=name.trim() ? name : null;
+    if (changed("pseudostateKind")) patch.pseudostateKind=form.get("pseudostateKind");
     if (inlineTarget.item.kind==="state" || inlineTarget.item.kind==="composite") {
-      const behaviors={};
+      const behaviors=structuredClone(inlineTarget.item.behaviors || {});
+      let dirty=false;
       for (const key of ["entry","exit","do","defer"]) {
+        if (!changed(key)) continue;
+        dirty=true;
         const lines=String(form.get(key)).split("\n").filter(Boolean);
         if (lines.length) behaviors[key]=lines;
+        else delete behaviors[key];
       }
-      if (form.get("invariant")) behaviors.invariant=form.get("invariant");
-      patch.behaviors=Object.keys(behaviors).length ? behaviors : null;
+      if (changed("invariant")) {
+        dirty=true;
+        if (form.get("invariant")) behaviors.invariant=form.get("invariant");
+        else delete behaviors.invariant;
+      }
+      if (dirty) patch.behaviors=Object.keys(behaviors).length ? behaviors : null;
     }
   }
+  if (!Object.keys(patch).length) {closeProperties();return;}
   if (await commitOperations([{type:"properties",id:inlineTarget.id,patch}])) closeProperties();
 });
 el("inline-editor").addEventListener("keydown",event=>{
   event.stopPropagation();
   if (event.key==="Escape") { event.preventDefault(); closeProperties(); }
+  if (event.key==="Enter" && event.shiftKey && event.target.name==="displayName" && event.target.tagName==="INPUT") {
+    event.preventDefault();
+    const previous=event.target,input=document.createElement("textarea"),start=previous.selectionStart,end=previous.selectionEnd;
+    input.name=previous.name;input.rows=3;input.initialValue=previous.initialValue;
+    input.value=previous.value.slice(0,start)+"\n"+previous.value.slice(end);
+    previous.replaceWith(input);input.focus();input.setSelectionRange(start+1,start+1);
+    return;
+  }
   if (event.key==="Enter" && event.target.tagName==="INPUT") {
     event.preventDefault(); el("inline-editor").requestSubmit();
   }

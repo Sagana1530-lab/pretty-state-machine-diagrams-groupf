@@ -17,11 +17,11 @@
               "entry": [
                 "prepare()"
               ],
-              "do": [
-                "tick()"
-              ],
               "defer": [
                 "cancel(jobId)"
+              ],
+              "do": [
+                "tick()"
               ]
             }
           },

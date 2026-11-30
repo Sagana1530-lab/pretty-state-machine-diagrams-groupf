@@ -329,6 +329,8 @@ const english = new Map(Object.entries({
   "區域屬性":"Region properties",
   "自動標籤位置":"Automatic label position",
   "放開後進行 UML 驗證。":"Release to validate the UML connection.",
+  "偽狀態類型":"Pseudostate type",
+  "最近修改的 JSON 欄位":"Recently changed JSON fields",
   "顯示名稱":"Display name","進入行為":"Entry behavior","離開行為":"Exit behavior","持續行為":"Do behavior",
   "延後事件":"Deferred events","不變條件":"Invariant","觸發事件":"Triggers","守衛條件":"Guard","轉移效果":"Effect",
   "來源 ID":"Source ID","目標 ID":"Target ID",

@@ -156,6 +156,10 @@ async function viewportChecks(browser,shell,output) {
       const workspace=structuredClone(workspaceDocument());
       const shift=point=>{point.x-=900;point.y-=420;};
       shift(workspace.layout.viewport);
+      // Workspace v2 saves the camera in the same model coordinate system.
+      // Translate it and locked positions with the geometry, preserving Fit.
+      if (workspace.editorState?.view) shift(workspace.editorState.view.center);
+      for (const point of Object.values(workspace.locked)) shift(point);
       for (const field of ["nodes","edges","regions"]) for (const entry of Object.values(workspace.layout[field])) {
         if (entry.bounds) shift(entry.bounds);
         if (entry.labelBounds) shift(entry.labelBounds);

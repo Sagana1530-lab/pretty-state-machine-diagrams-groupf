@@ -135,6 +135,8 @@ pre {white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9rem;background:var(
 #object-menu button {display:block;width:145px;text-align:left;}
 #palette select {max-width:190px;}
 #json-status {font-size:.8rem;overflow-wrap:anywhere;color:var(--sub);}
+#json-changes {font-size:.75rem;padding-left:1.2rem;max-height:7rem;overflow:auto;overflow-wrap:anywhere;}
+#json-changes mark {background:var(--code);color:var(--accent);}
 #palette label {display:inline-flex;align-items:center;gap:.4rem;margin:0;}
 #delete-preview {max-width:90vw;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);}
 #delete-items {max-height:40vh;overflow:auto;}

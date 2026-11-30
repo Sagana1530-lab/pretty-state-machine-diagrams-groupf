@@ -51,6 +51,7 @@
     <button id="discard-json" type="button">放棄 JSON 草稿</button>
     <p id="json-status" role="status"></p>
     <textarea id="source" spellcheck="false" autocomplete="off" placeholder="貼上 SMD 或已解析的 Mock Converter JSON"></textarea>
+    <details id="json-diff" hidden><summary>最近修改的 JSON 欄位</summary><ul id="json-changes"></ul></details>
     <div class="paired">
       <div><label for="algorithm">排版引擎</label><select id="algorithm">
         <option value="topology">Phase 3 拓樸</option><option value="hybrid">Auto／Hybrid</option><option value="advanced">進階最佳化</option><option value="legacy">原始基準</option>

@@ -35,7 +35,8 @@ async function advancedOperations(page,output) {
   for (const [key,value] of Object.entries({region_padding:100,node_spacing:150,layer_spacing:200}))
     await page.locator('[data-option="'+key+'"]').fill(String(value));
   const source={id:"visual-fixture",schemaVersion:"0.1.0-draft",regions:[{id:"root",vertices:
-    ["a","b","c"].map(id=>({id,kind:"state",displayName:id.toUpperCase()})),
+    ["a","b","c"].map(id=>({id,kind:"state",displayName:id.toUpperCase(),
+      ...(id==="c"?{behaviors:{entry:["line1()\nline2()"]}}:{})})),
     transitions:[{id:"ab",sourceId:"a",targetId:"b",triggers:["go"]}]}]};
   await page.locator("#source").fill(JSON.stringify(source));
   await page.locator("#generate").click();
@@ -52,16 +53,31 @@ async function advancedOperations(page,output) {
   const addedWaypoint=await screenPoint(page,mid);
   await page.keyboard.down("Alt");await page.mouse.dblclick(addedWaypoint.x,addedWaypoint.y);await page.keyboard.up("Alt");
   await page.waitForFunction(n=>current.layout.edges.ab.points.length===n+1,manual.length);
+  const inserted=await page.evaluate(()=>current.layout.edges.ab.points);
+  await dragBy(page,page.getByRole("button",{name:"Waypoint 2",exact:true}),12*scale,0);
+  await page.waitForFunction(points=>JSON.stringify(current.layout.edges.ab.points)!==JSON.stringify(points),inserted);
+  const bent=await page.evaluate(()=>current.layout.edges.ab.points);
+  assert(bent.slice(1).every((p,i)=>p.x===bent[i].x || p.y===bent[i].y));
+  await page.locator("#undo").click();
+  await page.waitForFunction(points=>JSON.stringify(current.layout.edges.ab.points)===JSON.stringify(points),inserted);
   await page.getByRole("button",{name:"Waypoint 2",exact:true}).dblclick();
   await page.waitForFunction(n=>current.layout.edges.ab.points.length===n,manual.length);
   await doubleClickObject(page,"c");
   await page.locator('#inline-editor input[name="displayName"]').fill("C renamed");
   await page.locator('#inline-editor input[name="displayName"]').press("Enter");await settle(page);
+  assert.deepEqual((await model(page)).regions[0].vertices.find(v=>v.id==="c").behaviors.entry,["line1()\nline2()"],
+    "renaming must not split an unchanged multiline behavior");
   assert.deepEqual(await page.evaluate(()=>current.layout.edges.ab.points),manual,"unrelated rename retains manual route");
   await selectEdge();
   const label=await page.evaluate(()=>current.layout.edges.ab.labelBounds);
   await dragBy(page,page.getByRole("button",{name:"Move transition label",exact:true}),0,60*scale);
   await page.waitForFunction(y=>current.layout.edges.ab.labelBounds.y!==y,label.y);
+  const manualLabel=await page.evaluate(()=>current.layout.edges.ab.labelBounds);
+  await page.locator("#auto-label").click();
+  await page.waitForFunction(y=>current.layout.edges.ab.labelBounds.y!==y,manualLabel.y);
+  assert.deepEqual(await page.evaluate(()=>current.layout.edges.ab.points),manual);
+  await page.locator("#undo").click();
+  await page.waitForFunction(y=>current.layout.edges.ab.labelBounds.y===y,manualLabel.y);
   const oldEndpoint=await page.evaluate(()=>current.model.regions[0].transitions[0].targetId);
   const handle=page.getByRole("button",{name:"Reconnect target",exact:true});
   await handle.scrollIntoViewIfNeeded();const b=await handle.boundingBox();
@@ -144,6 +160,7 @@ async function visualChecks(browser,shell,output) {
     await page.waitForFunction(id=>current?.model.regions[0].vertices.find(v=>v.id===id)?.displayName==="Ready Ω",first.id);
     assert.equal(JSON.parse(await page.locator("#source").inputValue()).regions[0].vertices.find(v=>v.id===first.id).displayName,"Ready Ω");
     assert.deepEqual((await model(page)).regions[0].vertices.find(v=>v.id===first.id).behaviors.do,["tick()"]);
+    assert((await page.locator("#json-changes").textContent()).includes("/displayName"));
     assert(await page.locator("#inline-editor").isHidden());
     await page.locator("#undo").click();
     await page.waitForFunction(id=>current.model.regions[0].vertices.find(v=>v.id===id).displayName!=="Ready Ω",first.id);
