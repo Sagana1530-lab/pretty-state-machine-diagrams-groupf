@@ -5,6 +5,7 @@ const net=require("node:net");
 const path=require("node:path");
 const readline=require("node:readline");
 const {visualChecks}=require("./browser_visual.cjs");
+const {waitForExample}=require("./browser_ready.cjs");
 
 async function startupChecks(browser,output) {
   const child=spawn(process.env.PYTHON || "python",["-m","tests.startup_server"],
@@ -37,7 +38,23 @@ async function startupChecks(browser,output) {
     await ready;
     clearTimeout(timer);
     assert.equal(sockets.length,4);
-    await visualChecks(browser,"http://127.0.0.1:"+port+"/",output);
+    const shell="http://127.0.0.1:"+port+"/";
+    const page=await browser.newPage();
+    let release;
+    const gate=new Promise(resolve=>{release=resolve;});
+    try {
+      await page.route("**/api/examples",async route=>{await gate;await route.continue();});
+      assert.equal((await page.goto(shell+"?case=linear")).status(),200);
+      assert.equal(await page.locator("#source").inputValue(),"");
+      let completed=false;
+      const ready=waitForExample(page).then(()=>{completed=true;});
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
+      assert.equal(completed,false,"load alone must not signal that example input is ready");
+      release();
+      await ready;
+      assert((await page.locator("#source").inputValue()).length>0);
+    } finally {release();await page.close();}
+    await visualChecks(browser,shell,output);
     console.log("Idle-connection startup, actual double-click, JSON and Undo/Redo passed.");
   } finally {
     clearTimeout(timer);

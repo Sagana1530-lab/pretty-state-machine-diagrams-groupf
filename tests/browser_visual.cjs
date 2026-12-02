@@ -2,6 +2,7 @@
 const assert=require("node:assert/strict");
 const fs=require("node:fs/promises");
 const path=require("node:path");
+const {waitForExample}=require("./browser_ready.cjs");
 
 async function settle(page) {
   await page.waitForFunction(()=>!document.querySelector("#generate").disabled,{},{timeout:65000});
@@ -152,9 +153,7 @@ async function visualChecks(browser,shell,output) {
     assert.equal(shellResponse.status(),200,"the editor shell must load");
     assert.deepEqual(scriptResponses.filter(response=>response.status!==200),[],"all editor scripts must load");
     assert(await page.evaluate(()=>window.visualEditorReady===true),"visual.js must initialize before editing");
-    // Window load does not wait for the asynchronous examples request. Native
-    // also generates its initial scene automatically; let that request finish.
-    await page.waitForFunction(()=>Object.hasOwn(samples,"linear") && document.querySelector("#source").value.length>0 && !busy);
+    await waitForExample(page);
     await page.locator("#generate").click();
     await page.locator("#drawing svg").waitFor({timeout:65000});
     await settle(page);
