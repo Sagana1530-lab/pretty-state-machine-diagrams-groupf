@@ -19,6 +19,7 @@ AppServer 原本在收到 TCP connection 時就取得四個 slots 之一；尚�
 - 以 finally 釋放兩種預算，錯誤不會洩漏名額。
 - 瀏覽器測試先核對 shell／script 的實際 HTTP 狀態與 visual.js 初始化，再操作圖形，失敗時保存資源記錄。沒有延長原 locator Timeout，沒有略過雙擊或降低幾何、JSON、Undo 驗收。
 - CI 用 Playwright 1.61.1 和 1.62.1 各自的 bundled Chromium 跑完整本機 browser Job，失敗時也上傳證據。
+- 正式網站另重現測試前置條件競態：load 事件後 examples JSON 的 fetch 可能尚未完成，這時按生成只會得到 Enter JSON first。測試改等候實際案例輸入到位與本機初始自動生成完成，再點生成；沒有增加等待上限或用 sleep／重試掩蓋問題。此情況的 visualEditorReady 為 true，與原本腳本 503 根因明確區分。
 
 事件處理、統一 Camera 轉換和 Worker 邏輯沒有修改。兩版均在實際雙擊之後才 fill，仍經正常 Pointer／dblclick listener、Python transaction、SVG 更新及 Undo／Redo。
 
