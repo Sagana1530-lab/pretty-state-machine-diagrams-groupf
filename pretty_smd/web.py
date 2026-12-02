@@ -28,6 +28,9 @@ class AppServer(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, port, *, layout_timeout=5.0):
+        # Socket handling includes speculative/idle browser connections and
+        # static assets. It must not consume the scarce Python compute budget.
+        self.connections = BoundedSemaphore(16)
         self.slots = BoundedSemaphore(4)
         self.layout_timeout = layout_timeout
         super().__init__(("127.0.0.1", port), Handler)
@@ -38,7 +41,7 @@ class AppServer(ThreadingHTTPServer):
         return connection, address
 
     def process_request(self, request, address):
-        if not self.slots.acquire(blocking=False):
+        if not self.connections.acquire(blocking=False):
             try:
                 body = b'{"diagnostics":[{"severity":"error","code":"busy","path":"","message":"Server is busy. Retry in a moment."}]}'
                 request.settimeout(.2)
@@ -62,14 +65,14 @@ class AppServer(ThreadingHTTPServer):
         try:
             super().process_request(request, address)
         except BaseException:
-            self.slots.release()
+            self.connections.release()
             raise
 
     def process_request_thread(self, request, address):
         try:
             super().process_request_thread(request, address)
         finally:
-            self.slots.release()
+            self.connections.release()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -82,6 +85,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy", CSP)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cache-Control", "no-store")
+        if status == 503:
+            self.send_header("Retry-After", "1")
         self.end_headers()
         self.wfile.write(body)
 
@@ -136,6 +141,9 @@ class Handler(BaseHTTPRequestHandler):
         if not length.isascii() or not length.isdecimal() or len(length) > 7 or int(length) > MAX_INPUT_BYTES:
             self._error(413, "Request body exceeds 1 MiB or has no valid length.")
             return
+        if not self.server.slots.acquire(blocking=False):
+            self._error(503, "Server is busy. Retry in a moment.", code="busy")
+            return
         try:
             request = load_json(self.rfile.read(int(length)))
             result = request_action(action,request,timeout=self.server.layout_timeout,max_vertices=120,max_edges=300)
@@ -144,6 +152,8 @@ class Handler(BaseHTTPRequestHandler):
             self._error(408, "Request timed out.")
         except (ValueError, UnicodeError, RecursionError) as error:
             self._json(*error_response(error))
+        finally:
+            self.server.slots.release()
 
 
 def serve(port=8000):

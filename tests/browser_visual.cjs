@@ -142,9 +142,16 @@ async function advancedOperations(page,output) {
 async function visualChecks(browser,shell,output) {
   const page=await browser.newPage({viewport:{width:1500,height:1100},acceptDownloads:true});
   const errors=[];
+  const scriptResponses=[];
+  page.on("response",response=>{
+    if (response.request().resourceType()==="script") scriptResponses.push({url:response.url(),status:response.status()});
+  });
   page.on("pageerror",error=>errors.push(error.message));
   try {
-    await page.goto(shell+"?case=linear&lang=en");
+    const shellResponse=await page.goto(shell+"?case=linear&lang=en");
+    assert.equal(shellResponse.status(),200,"the editor shell must load");
+    assert.deepEqual(scriptResponses.filter(response=>response.status!==200),[],"all editor scripts must load");
+    assert(await page.evaluate(()=>window.visualEditorReady===true),"visual.js must initialize before editing");
     await page.locator("#generate").click();
     await page.locator("#drawing svg").waitFor({timeout:65000});
     await settle(page);
@@ -249,12 +256,16 @@ async function visualChecks(browser,shell,output) {
     assert.deepEqual(errors,[]);
   } catch(error) {
     await page.screenshot({path:path.join(output,"visual-failure.png"),fullPage:true});
+    console.error("Visual scripts",scriptResponses);
     console.error("Visual state",await page.evaluate(()=>({errors:document.querySelector("#status")?.textContent,
       edit:document.querySelector("#edit-status")?.textContent,drag:typeof visualDrag==="undefined"?null:visualDrag,
       diagnostics:document.querySelector("#diagnostic-list")?.textContent,
-      properties:document.querySelector("#inline-editor").outerHTML,ready:window.visualEditorReady,
-      jsonStatus:document.querySelector("#json-status").textContent})),errors);
+      properties:document.querySelector("#inline-editor")?.outerHTML,ready:window.visualEditorReady,
+      jsonStatus:document.querySelector("#json-status")?.textContent})),errors);
     throw error;
-  } finally {await page.close();}
+  } finally {
+    await fs.writeFile(path.join(output,"visual-scripts.json"),JSON.stringify(scriptResponses,null,2));
+    await page.close();
+  }
 }
 module.exports={visualChecks};

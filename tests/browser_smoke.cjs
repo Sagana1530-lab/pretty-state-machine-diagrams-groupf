@@ -6,7 +6,7 @@ const {spawn} = require("node:child_process");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || "playwright");
-const {visualChecks} = require("./browser_visual.cjs");
+const {startupChecks} = require("./browser_startup.cjs");
 
 const root = path.resolve(__dirname, "..");
 const output = path.resolve(process.argv[2] || "integration-output/browser");
@@ -267,9 +267,11 @@ async function main() {
   let browser;
   try {
     browser = await chromium.launch({executablePath:process.env.CHROME || undefined, headless:true});
+    console.log("Playwright",require((process.env.PLAYWRIGHT_MODULE || "playwright")+"/package.json").version,
+      "Chromium",browser.version());
     await checkApp(browser);
     await checkAdvanced(browser);
-    await visualChecks(browser,base+"/",output);
+    await startupChecks(browser,output);
     const before = await inspectSvg(browser,"baseline","nested");
     const after = await inspectSvg(browser,"after","nested");
     assert(before !== null && after !== null && after > 0.7 && after > before + 0.5,

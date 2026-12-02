@@ -1,0 +1,34 @@
+[
+  {
+    "url": "http://127.0.0.1:60689/app.js",
+    "status": 200
+  },
+  {
+    "url": "http://127.0.0.1:60689/camera.js",
+    "status": 200
+  },
+  {
+    "url": "http://127.0.0.1:60689/visual.js",
+    "status": 200
+  },
+  {
+    "url": "http://127.0.0.1:60689/editor.js",
+    "status": 200
+  },
+  {
+    "url": "http://127.0.0.1:60689/camera.js",
+    "status": 200
+  },
+  {
+    "url": "http://127.0.0.1:60689/app.js",
+    "status": 200
+  },
+  {
+    "url": "http://127.0.0.1:60689/editor.js",
+    "status": 200
+  },
+  {
+    "url": "http://127.0.0.1:60689/visual.js",
+    "status": 200
+  }
+]
