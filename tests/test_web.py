@@ -114,9 +114,18 @@ class WebTests(unittest.TestCase):
                     self.assertEqual(status,200)
                     self.assertIn("script-src 'self'",csp)
                     self.assertTrue(data)
-            status,_,data = self.request("POST","/api/validate",{"source":"{}"})
-            self.assertEqual(status,503)
-            self.assertEqual(json.loads(data)["diagnostics"][0]["code"],"busy")
+            connection=HTTPConnection("127.0.0.1",self.app.server_port,timeout=8)
+            try:
+                connection.request("POST","/api/validate",json.dumps({"source":"{}"}),
+                                   {"Content-Type":"application/json"})
+                reply=connection.getresponse()
+                self.assertEqual(reply.status,503)
+                self.assertEqual(reply.getheader("Retry-After"),"1")
+                self.assertEqual(json.loads(reply.read())["diagnostics"][0]["code"],"busy")
+            finally:
+                connection.close()
         finally:
             for _ in range(held):
                 self.app.slots.release()
+        source=(ROOT/"examples/basic.smd.json").read_text(encoding="utf-8")
+        self.assertEqual(self.request("POST","/api/validate",{"source":source})[0],200)

@@ -2,12 +2,13 @@
 const assert=require("node:assert/strict");
 const {spawn}=require("node:child_process");
 const net=require("node:net");
+const path=require("node:path");
 const readline=require("node:readline");
 const {visualChecks}=require("./browser_visual.cjs");
 
 async function startupChecks(browser,output) {
   const child=spawn(process.env.PYTHON || "python",["-m","tests.startup_server"],
-    {windowsHide:true,stdio:["ignore","pipe","inherit"]});
+    {cwd:path.resolve(__dirname,".."),windowsHide:true,stdio:["ignore","pipe","inherit"]});
   const sockets=[];
   let timer;
   const lines=readline.createInterface({input:child.stdout});
