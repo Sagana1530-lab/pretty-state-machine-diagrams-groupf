@@ -92,12 +92,40 @@ class WebTests(unittest.TestCase):
     def test_overloaded_server_rejects_with_retry(self):
         held = 0
         try:
-            for _ in range(4):
-                self.assertTrue(self.app.slots.acquire(timeout=2))
+            for _ in range(16):
+                self.assertTrue(self.app.connections.acquire(timeout=2))
                 held += 1
             status,_,data = self.request("GET","/")
             self.assertEqual(status,503)
             self.assertEqual(json.loads(data)["diagnostics"][0]["code"],"busy")
         finally:
             for _ in range(held):
+                self.app.connections.release()
+
+    def test_compute_saturation_does_not_drop_editor_assets(self):
+        held = 0
+        try:
+            for _ in range(4):
+                self.assertTrue(self.app.slots.acquire(timeout=2))
+                held += 1
+            for path in ("/", "/camera.js", "/app.js", "/editor.js", "/visual.js", "/app.css", "/api/examples"):
+                with self.subTest(path=path):
+                    status,csp,data = self.request("GET",path)
+                    self.assertEqual(status,200)
+                    self.assertIn("script-src 'self'",csp)
+                    self.assertTrue(data)
+            connection=HTTPConnection("127.0.0.1",self.app.server_port,timeout=8)
+            try:
+                connection.request("POST","/api/validate",json.dumps({"source":"{}"}),
+                                   {"Content-Type":"application/json"})
+                reply=connection.getresponse()
+                self.assertEqual(reply.status,503)
+                self.assertEqual(reply.getheader("Retry-After"),"1")
+                self.assertEqual(json.loads(reply.read())["diagnostics"][0]["code"],"busy")
+            finally:
+                connection.close()
+        finally:
+            for _ in range(held):
                 self.app.slots.release()
+        source=(ROOT/"examples/basic.smd.json").read_text(encoding="utf-8")
+        self.assertEqual(self.request("POST","/api/validate",{"source":source})[0],200)

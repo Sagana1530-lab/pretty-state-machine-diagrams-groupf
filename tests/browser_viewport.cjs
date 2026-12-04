@@ -3,6 +3,7 @@
 const assert=require("node:assert/strict");
 const fs=require("node:fs/promises");
 const path=require("node:path");
+const {waitForExample}=require("./browser_ready.cjs");
 
 async function geometry(page) {
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -36,6 +37,7 @@ async function viewportChecks(browser,shell,output) {
   const page=await browser.newPage({viewport:{width:1440,height:1020}});
   try {
     await page.goto(shell+"?case=linear&lang=en");
+    await waitForExample(page);
     await page.locator("#generate").click();
     await page.locator("#drawing svg").waitFor({timeout:65000});
     const first=await geometry(page);
