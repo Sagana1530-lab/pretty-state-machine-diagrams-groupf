@@ -1,0 +1,17 @@
+.extension { margin-block: .5rem; }
+.extension textarea, .fixed-grid textarea { min-height: 0; width: 100%; }
+#pa-extension-output { max-height: 18rem; overflow: auto; }
+#open-fixed { margin-block: .45rem .8rem; }
+#fixed-dialog { width: min(70rem, 94vw); max-height: 92vh; padding: 1.25rem; border-radius: .8rem; border: 1px solid #7f8b9a; background: Canvas; color: CanvasText; }
+#fixed-dialog::backdrop { background: #131b2b88; }
+.fixed-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.fixed-header h2 { margin: 0; }
+.fixed-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 1rem; }
+.fixed-grid .actions { margin-block: .6rem; }
+#fixed-preview { min-height: 15rem; display: grid; place-items: center; background: #edf0f4; border-radius: .45rem; overflow: auto; padding: .75rem; }
+#fixed-preview svg { width: 100%; height: auto; }
+@media (max-width: 760px) { .fixed-grid { grid-template-columns: 1fr; } }
+
+.drag-help { margin: .35rem 0; font-size: .85rem; }
+#fixed-preview { touch-action: none; overflow: hidden; cursor: grab; }
+#fixed-preview.is-dragging { cursor: grabbing; user-select: none; }
