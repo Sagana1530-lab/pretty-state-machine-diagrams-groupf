@@ -33,7 +33,7 @@ def _set_option(argument):
 
 def _input_args(command):
     command.add_argument("input", type=Path)
-    command.add_argument("--format", choices=("auto", "smd", "mock", "pa"), default="auto")
+    command.add_argument("--format", choices=("auto", "smd", "mock", "pa", "schema1"), default="auto")
     command.add_argument("--case", help="Pick a member of a JSON fixture bundle.")
     command.add_argument("--structural", action="store_true", help="Validate the SMD schema and graph only.")
 
@@ -96,7 +96,11 @@ def main(argv=None):
                        on_row=lambda row:print(row["case"],row["algorithm"],row["status"],flush=True))
             print(f"Saved {len(rows)} runs to {args.output_dir}")
         else:
-            source = read_json(args.input)
+            raw_text = args.input.read_text(encoding="utf-8-sig")
+            if args.format == "pa" and not raw_text.lstrip().startswith("{"):
+                source = raw_text
+            else:
+                source = read_json(args.input)
             options = dict(input_format=args.format, case=args.case, uml=not args.structural)
             if args.command == "validate":
                 _, warnings = prepare_model(source, **options)

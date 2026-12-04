@@ -111,7 +111,7 @@ async function commitOperations(operations,{fromJSON=false}={}) {
     }
     remember();
     current={...response.body,originalSource:previous.originalSource || jsonValues.original ||
-      (el("format").value==="mock" ? el("source").value : ""),
+      (["mock","pa","schema1"].includes(el("format").value) ? el("source").value : ""),
       manual:true};
     for (const key of ["model","layout","workspace","quality"]) jsonValues[key]=null;
     automatic=null;
@@ -135,7 +135,7 @@ async function applyJSON() {
   if (!current || !jsonDraft) return;
   if (busy) {clearTimeout(jsonTimer);jsonTimer=setTimeout(applyJSON,300);return;}
   const kind=el("json-kind").value;
-  if (kind==="model" && el("format").value==="mock") return;
+  if (kind==="model" && ["mock","pa","schema1"].includes(el("format").value)) return;
   try { JSON.parse(el("source").value); }
   catch(error) { el("json-status").textContent=error.message; return; }
   if (kind==="workspace") {

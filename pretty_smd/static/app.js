@@ -33,6 +33,9 @@ const reportNames = {
 const caseNames = {
   linear: "線性序列", resolvedBranch: "守衛分支", nested: "巢狀複合狀態",
   orthogonal: "正交區域", pseudostates: "偽狀態與邊界點",
+  "pa-hierarchical": "PA · 階層正交範例（G01）",
+  "pa-alternative": "PA · 替代分支範例（G01）",
+  "schema1-sample": "Schema 1.0 · 決策與歷史（smd-renderer1）",
   "benchmark-sparse": "Benchmark · 50 節點稀疏圖",
   "benchmark-cycles": "Benchmark · 25 節點循環",
   "benchmark-loops": "Benchmark · 25 節點自迴圈",
@@ -54,14 +57,14 @@ function status(message) {
 }
 
 function formatControls() {
-  const unavailable = el("format").value === "pa";
+  const isPa = el("format").value === "pa";
   const legacy = el("algorithm").value === "legacy";
   el("advanced-options").hidden = !["advanced","hybrid","elk"].includes(el("algorithm").value);
   el("elk-option").hidden = !inBrowser || el("algorithm").value!=="hybrid";
-  el("pa-note").hidden = !unavailable;
-  el("generate").disabled = busy || unavailable;
-  el("validate").disabled = busy || unavailable;
-  el("format-json").disabled = busy || unavailable;
+  el("pa-note").hidden = !isPa;
+  el("generate").disabled = busy;
+  el("validate").disabled = busy;
+  el("format-json").disabled = busy;
   el("cancel").disabled = !busy;
   for (const button of document.querySelectorAll("[data-lesson]"))
     button.disabled = busy || !Object.hasOwn(samples,button.dataset.lesson);
@@ -188,8 +191,8 @@ async function generate(action="generate", {clearEdits=false}={}) {
     if (jsonDraft) { await applyJSON(); if (jsonDraft) return; }
     source=JSON.stringify(current.model);
   }
-  if (!source || busy || el("format").value === "pa") {
-    if (!source) status("請先輸入 JSON。");
+  if (!source || busy) {
+    if (!source) status("請先輸入 JSON 或 Process Algebra。");
     return;
   }
   const options = {direction: el("direction").value};
@@ -487,8 +490,14 @@ el("load-settings").addEventListener("change",async event => {
 el("example").addEventListener("change", () => {
   const sample = samples[el("example").value];
   if (!sample) return;
-  el("source").value = JSON.stringify(sample, null, 2);
-  el("format").value = sample.schemaVersion ? "smd" : "mock";
+  el("source").value = typeof sample === "string" ? sample : JSON.stringify(sample, null, 2);
+  if (typeof sample === "string" || (typeof sample.source === "string" && sample.metadata)) {
+    el("format").value = "pa";
+  } else if (sample.schemaVersion === "1.0") {
+    el("format").value = "schema1";
+  } else {
+    el("format").value = sample.schemaVersion ? "smd" : "mock";
+  }
   formatControls();
 });
 for (const button of document.querySelectorAll("[data-lesson]")) {

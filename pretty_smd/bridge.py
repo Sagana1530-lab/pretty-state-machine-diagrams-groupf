@@ -91,12 +91,17 @@ def request_action(action, request, *, timeout=10.0, max_vertices=500, max_edges
         raise InputError("The request needs a JSON source string.")
     input_format = request.get("format","auto")
     converter = adapter if input_format=="pa" else None
-    if input_format=="pa" and converter is None:
-        raise InputError("Raw Process Algebra requires a confirmed R/S Converter.")
     if converter is not None and action not in ("validate","generate","elk-input"):
         raise InputError("Use a resolved SMD JSON document for this operation.")
-    parsed = source if converter is not None else load_json(source)
+    if converter is not None:
+        parsed = source
+    elif input_format == "pa" or (input_format == "auto" and source.lstrip() and not source.lstrip().startswith(("{", "["))):
+        parsed = load_json(source) if source.lstrip().startswith("{") else source
+    else:
+        parsed = load_json(source)
     if action=="format":
+        if isinstance(parsed, str):
+            return {"formatted": parsed.strip(), "diagnostics": []}
         return {"formatted":json.dumps(parsed,ensure_ascii=False,indent=2,allow_nan=False),
                 "diagnostics":[]}
     limits = dict(max_vertices=max_vertices,max_edges=max_edges)

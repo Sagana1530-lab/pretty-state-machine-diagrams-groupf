@@ -11,6 +11,7 @@ from .benchmark import resource
 from .bridge import error_response, request_action
 from .pipeline import InputError, MAX_INPUT_BYTES, load_json
 from .stress import generated_case
+from src.model import PA_EXAMPLES
 
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
@@ -120,6 +121,49 @@ class Handler(BaseHTTPRequestHandler):
             samples["benchmark-sparse"] = generated_case("sparse",50)
             samples["benchmark-cycles"] = generated_case("cycles",25)
             samples["benchmark-loops"] = generated_case("loops",25)
+            samples.update(PA_EXAMPLES)
+            samples["schema1-sample"] = {
+                "schemaVersion": "1.0",
+                "title": "Schema 1.0 Decision & History",
+                "width": 900,
+                "height": 520,
+                "states": [
+                    {"id": "unnamed-state", "kind": "simple", "x": 120, "y": 190, "width": 150, "height": 70},
+                    {
+                        "id": "processing", "kind": "composite", "name": "Processing", "x": 420, "y": 100, "width": 340, "height": 300,
+                        "behaviors": [
+                            {"kind": "entry", "expression": "initialize()"},
+                            {"kind": "do", "expression": "performWork()"},
+                            {"kind": "exit", "expression": "cleanup()"},
+                            {"kind": "defer", "event": "timeout"}
+                        ],
+                        "regions": [{
+                            "id": "region-unnamed",
+                            "states": [
+                                {"id": "working", "kind": "simple", "name": "Working", "x": 470, "y": 230, "width": 130, "height": 60},
+                                {"id": "waiting", "kind": "simple", "name": "Waiting", "x": 620, "y": 230, "width": 110, "height": 60}
+                            ],
+                            "pseudostates": [{"id": "hist", "type": "deepHistory", "x": 450, "y": 260}],
+                            "transitions": [
+                                {"path": [{"x": 450, "y": 260}, {"x": 470, "y": 260}], "effect": "resume()"},
+                                {"path": [{"x": 600, "y": 260}, {"x": 620, "y": 260}], "trigger": "wait"}
+                            ]
+                        }]
+                    }
+                ],
+                "pseudostates": [
+                    {"id": "init", "type": "initial", "x": 55, "y": 225},
+                    {"id": "choice", "type": "choice", "x": 340, "y": 225},
+                    {"id": "final", "type": "final", "x": 820, "y": 225}
+                ],
+                "transitions": [
+                    {"path": [{"x": 64, "y": 225}, {"x": 120, "y": 225}]},
+                    {"path": [{"x": 270, "y": 225}, {"x": 340, "y": 225}]},
+                    {"path": [{"x": 340, "y": 225}, {"x": 420, "y": 155}], "guard": "authorized"},
+                    {"path": [{"x": 340, "y": 225}, {"x": 420, "y": 340}], "guard": "not authorized"},
+                    {"path": [{"x": 760, "y": 160}, {"x": 820, "y": 225}], "trigger": "complete"}
+                ]
+            }
             self._json(200, samples)
         elif route in ASSETS:
             filename, media = ASSETS[route]

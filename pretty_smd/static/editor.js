@@ -119,7 +119,7 @@ async function acceptGeneration(result,settings,epoch,preserveEdits) {
     adjusted.originalSource=current.originalSource;
   }
   current = adjusted;
-  if (originalSource && el("format").value==="mock") current.originalSource=originalSource;
+  if (originalSource && ["mock","pa","schema1"].includes(el("format").value)) current.originalSource=originalSource;
   if (window.visualEditorReady) {
     jsonDraft=false; el("format").value="smd";
     for (const key of Object.keys(jsonValues)) jsonValues[key]=null;

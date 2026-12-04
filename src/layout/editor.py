@@ -9,7 +9,10 @@ import json
 from math import isfinite
 from time import perf_counter
 
-from jsonschema import Draft202012Validator
+try:
+    from jsonschema import Draft202012Validator
+except ImportError:  # pragma: no cover - fallback active when jsonschema is not installed
+    Draft202012Validator = None
 
 from src.geometry import SIDES, behavior_lines, box, rect, stroke_box, transition_text
 from src.model import validate_model
@@ -112,16 +115,36 @@ def _position(value,identifier):
 
 @lru_cache(maxsize=1)
 def _layout_validator():
+    if Draft202012Validator is None:
+        return None
     schema = json.loads(files("schemas").joinpath("layout.schema.json").read_text(encoding="utf-8"))
     return Draft202012Validator(schema)
 
 
+def _fallback_layout_errors(geometry):
+    if not isinstance(geometry, dict):
+        return [("layout", "Expected a layout JSON object.")]
+    allowed = {"schemaVersion", "modelId", "viewport", "nodes", "regions", "edges"}
+    for key in geometry:
+        if key not in allowed:
+            return [(str(key), f"Unexpected property {key!r}.")]
+    for req in allowed:
+        if req not in geometry:
+            return [(req, f"Required property {req!r} is absent.")]
+    return []
+
+
 def validate_scene(model, geometry, *, timeout=8):
     validate_model(model,uml=True)
-    failure = next(_layout_validator().iter_errors(geometry), None)
-    if failure:
-        location = "/".join(map(str,failure.absolute_path)) or "layout"
-        raise LayoutError(f"Invalid layout at {location}: {failure.message[:200]}")
+    validator = _layout_validator()
+    if validator is not None:
+        failure = next(validator.iter_errors(geometry), None)
+        if failure:
+            location = "/".join(map(str,failure.absolute_path)) or "layout"
+            raise LayoutError(f"Invalid layout at {location}: {failure.message[:200]}")
+    else:
+        for location, msg in _fallback_layout_errors(geometry):
+            raise LayoutError(f"Invalid layout at {location}: {msg[:200]}")
     validate_pair(model,geometry)
     pending = [geometry]
     while pending:

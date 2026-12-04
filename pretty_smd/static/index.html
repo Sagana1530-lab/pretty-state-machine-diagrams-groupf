@@ -36,12 +36,13 @@
     <select id="example"><option value="">選擇案例</option></select>
     <div class="paired">
       <div><label for="format">輸入格式</label><select id="format">
-        <option value="auto">自動判斷 JSON</option><option value="smd">SMD JSON</option>
-        <option value="mock">Mock Converter JSON</option><option value="pa">原始 Process Algebra</option>
+        <option value="auto">自動判斷（JSON / PA）</option><option value="pa">Process Algebra（G01 預覽）</option>
+        <option value="smd">SMD JSON（0.1.0-draft）</option><option value="schema1">Schema 1.0 JSON（smd-renderer1）</option>
+        <option value="mock">Mock Converter JSON</option>
       </select></div>
-      <div><label for="file">上傳 JSON</label><input id="file" type="file" accept=".json,application/json"></div>
+      <div><label for="file">上傳 JSON / PA</label><input id="file" type="file" accept=".json,.pa,.txt,application/json,text/plain"></div>
     </div>
-    <p id="pa-note" class="notice" hidden>原始 Process Algebra 需要確認後的 R、S 組 Converter。目前可使用 SMD 或已解析的 Mock JSON。</p>
+    <p id="pa-note" class="notice" hidden>已整合 G01 Process Algebra 預覽轉換器（支援 {source, metadata} 或純 PA 文字；仍嚴守 O01–O18 未核定語意邊界，遇 ◉ / © / seq 會提示需外部正式 Converter）。</p>
     <label for="source">JSON 編輯器</label>
     <div class="paired"><select id="json-kind" aria-label="JSON document">
       <option value="model">Model JSON</option><option value="layout">Layout JSON</option>

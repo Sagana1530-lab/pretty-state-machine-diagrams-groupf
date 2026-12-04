@@ -1,6 +1,7 @@
 """Build, validate, and serialize models using the shared SMD JSON schema."""
 
 import json
+import re
 from collections import defaultdict
 from copy import deepcopy
 from dataclasses import dataclass
@@ -8,7 +9,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Iterable, Literal
 
-from jsonschema import Draft202012Validator
+try:
+    from jsonschema import Draft202012Validator
+except ImportError:  # pragma: no cover - fallback active when jsonschema is not installed
+    Draft202012Validator = None
 
 SCHEMA_VERSION = "0.1.0-draft"
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / "schemas" / "smd-model.schema.json"
@@ -65,8 +69,165 @@ class InternalIdGenerator:
 
 
 @lru_cache(maxsize=1)
-def _validator() -> Draft202012Validator:
+def _validator():
+    if Draft202012Validator is None:
+        return None
     return Draft202012Validator(json.loads(SCHEMA_PATH.read_text(encoding="utf-8")))
+
+
+def _fallback_validate_schema(model: object) -> list[Diagnostic]:
+    """Pure-Python validator matching smd-model.schema.json when jsonschema is absent."""
+    issues: list[Diagnostic] = []
+
+    def check_id(val: object, path: PathParts) -> None:
+        if not isinstance(val, str) or not val or re.search(r"\s", val):
+            issues.append(Diagnostic.at("invalid-id", path, "Expected non-empty ID without whitespace."))
+
+    def check_display_name(val: object, path: PathParts) -> None:
+        if not isinstance(val, str) or not re.search(r"\S", val):
+            issues.append(Diagnostic.at("invalid-display-name", path, "displayName must contain non-whitespace text."))
+
+    def check_raw_items(val: object, path: PathParts) -> None:
+        if not isinstance(val, list) or not val:
+            issues.append(Diagnostic.at("invalid-schema", path, "Expected non-empty array of strings."))
+            return
+        for idx, item in enumerate(val):
+            if not isinstance(item, str) or not item:
+                issues.append(Diagnostic.at("invalid-schema", (*path, idx), "Expected non-empty string."))
+
+    def check_behaviors(val: object, path: PathParts) -> None:
+        if not isinstance(val, dict) or not val:
+            issues.append(Diagnostic.at("invalid-schema", path, "behaviors must be a non-empty object."))
+            return
+        allowed = {"entry", "exit", "do", "defer", "invariant"}
+        for key, item in val.items():
+            if key not in allowed:
+                issues.append(Diagnostic.at("unknown-field", (*path, str(key)), f"Unexpected property {key!r}."))
+            elif key == "invariant":
+                if not isinstance(item, str) or not item:
+                    issues.append(Diagnostic.at("invalid-schema", (*path, key), "Expected non-empty string."))
+            else:
+                check_raw_items(item, (*path, key))
+
+    def check_region(reg: object, path: PathParts) -> None:
+        if not isinstance(reg, dict):
+            issues.append(Diagnostic.at("invalid-hierarchy", path, "Region must be an object."))
+            return
+        allowed = {"id", "displayName", "vertices", "transitions"}
+        for key in reg:
+            if key not in allowed:
+                issues.append(Diagnostic.at("unknown-field", (*path, str(key)), f"Unexpected property {key!r}."))
+        for req in ("id", "vertices", "transitions"):
+            if req not in reg:
+                issues.append(Diagnostic.at("missing-field", (*path, req), f"Required property {req!r} is absent."))
+        if "id" in reg:
+            check_id(reg["id"], (*path, "id"))
+        if "displayName" in reg:
+            check_display_name(reg["displayName"], (*path, "displayName"))
+        if "vertices" in reg:
+            if not isinstance(reg["vertices"], list):
+                issues.append(Diagnostic.at("invalid-hierarchy", (*path, "vertices"), "Expected array."))
+            else:
+                for idx, v in enumerate(reg["vertices"]):
+                    check_vertex(v, (*path, "vertices", idx))
+        if "transitions" in reg:
+            if not isinstance(reg["transitions"], list):
+                issues.append(Diagnostic.at("invalid-hierarchy", (*path, "transitions"), "Expected array."))
+            else:
+                for idx, tr in enumerate(reg["transitions"]):
+                    check_transition(tr, (*path, "transitions", idx))
+
+    def check_vertex(v: object, path: PathParts) -> None:
+        if not isinstance(v, dict):
+            issues.append(Diagnostic.at("invalid-hierarchy", path, "Vertex must be an object."))
+            return
+        allowed = {"id", "displayName", "kind", "regions", "pseudostateKind", "behaviors"}
+        for key in v:
+            if key not in allowed:
+                issues.append(Diagnostic.at("unknown-field", (*path, str(key)), f"Unexpected property {key!r}."))
+        for req in ("id", "kind"):
+            if req not in v:
+                issues.append(Diagnostic.at("missing-field", (*path, req), f"Required property {req!r} is absent."))
+        if "id" in v:
+            check_id(v["id"], (*path, "id"))
+        if "displayName" in v:
+            check_display_name(v["displayName"], (*path, "displayName"))
+        kind = v.get("kind")
+        if kind not in ("state", "composite", "pseudostate", "final"):
+            issues.append(Diagnostic.at("invalid-node-kind", (*path, "kind"), f"Invalid vertex kind {kind!r}."))
+            return
+        if kind == "state":
+            for bad in ("regions", "pseudostateKind"):
+                if bad in v:
+                    issues.append(Diagnostic.at("invalid-hierarchy" if bad == "regions" else "invalid-node-kind", (*path, bad), f"Property {bad!r} is incompatible with vertex kind 'state'."))
+        elif kind == "composite":
+            if "pseudostateKind" in v:
+                issues.append(Diagnostic.at("invalid-node-kind", (*path, "pseudostateKind"), "Property 'pseudostateKind' is incompatible with vertex kind 'composite'."))
+            if "regions" not in v:
+                issues.append(Diagnostic.at("missing-field", (*path, "regions"), "Required property 'regions' is absent."))
+            elif not isinstance(v["regions"], list) or not v["regions"]:
+                issues.append(Diagnostic.at("invalid-hierarchy", (*path, "regions"), "Composite requires at least one region."))
+            else:
+                for idx, r in enumerate(v["regions"]):
+                    check_region(r, (*path, "regions", idx))
+        elif kind == "pseudostate":
+            for bad in ("regions", "behaviors"):
+                if bad in v:
+                    issues.append(Diagnostic.at("invalid-hierarchy" if bad == "regions" else "invalid-schema", (*path, bad), f"Property {bad!r} is incompatible with vertex kind 'pseudostate'."))
+            if "pseudostateKind" not in v:
+                issues.append(Diagnostic.at("missing-field", (*path, "pseudostateKind"), "Required property 'pseudostateKind' is absent."))
+            elif v["pseudostateKind"] not in ("initial", "choice", "junction", "fork", "join", "shallowHistory", "deepHistory", "entryPoint", "exitPoint", "terminate"):
+                issues.append(Diagnostic.at("invalid-node-kind", (*path, "pseudostateKind"), f"Invalid pseudostateKind {v['pseudostateKind']!r}."))
+        elif kind == "final":
+            for bad in ("pseudostateKind", "regions", "behaviors"):
+                if bad in v:
+                    issues.append(Diagnostic.at("invalid-hierarchy" if bad == "regions" else "invalid-node-kind" if bad == "pseudostateKind" else "invalid-schema", (*path, bad), f"Property {bad!r} is incompatible with vertex kind 'final'."))
+        if "behaviors" in v and kind in ("state", "composite"):
+            check_behaviors(v["behaviors"], (*path, "behaviors"))
+
+    def check_transition(tr: object, path: PathParts) -> None:
+        if not isinstance(tr, dict):
+            issues.append(Diagnostic.at("invalid-hierarchy", path, "Transition must be an object."))
+            return
+        allowed = {"id", "sourceId", "targetId", "triggers", "guard", "effect", "sourceText", "sourceInteractionId"}
+        for key in tr:
+            if key not in allowed:
+                issues.append(Diagnostic.at("unknown-field", (*path, str(key)), f"Unexpected property {key!r}."))
+        for req in ("id", "sourceId", "targetId"):
+            if req not in tr:
+                issues.append(Diagnostic.at("missing-field", (*path, req), f"Required property {req!r} is absent."))
+            else:
+                check_id(tr[req], (*path, req))
+        if "triggers" in tr:
+            check_raw_items(tr["triggers"], (*path, "triggers"))
+        for txt in ("guard", "effect", "sourceText"):
+            if txt in tr and (not isinstance(tr[txt], str) or not tr[txt]):
+                issues.append(Diagnostic.at("invalid-schema", (*path, txt), f"Expected non-empty string for {txt!r}."))
+        if "sourceInteractionId" in tr:
+            check_id(tr["sourceInteractionId"], (*path, "sourceInteractionId"))
+
+    if not isinstance(model, dict):
+        issues.append(Diagnostic.at("invalid-schema", (), "Model must be a JSON object."))
+        return issues
+    for key in model:
+        if key not in ("schemaVersion", "id", "displayName", "regions"):
+            issues.append(Diagnostic.at("unknown-field", (str(key),), f"Unexpected property {key!r}."))
+    for req in ("schemaVersion", "id", "regions"):
+        if req not in model:
+            issues.append(Diagnostic.at("missing-field", (req,), f"Required property {req!r} is absent."))
+    if "schemaVersion" in model and model["schemaVersion"] != SCHEMA_VERSION:
+        issues.append(Diagnostic.at("invalid-schema", ("schemaVersion",), f"Expected schemaVersion {SCHEMA_VERSION!r}."))
+    if "id" in model:
+        check_id(model["id"], ("id",))
+    if "displayName" in model:
+        check_display_name(model["displayName"], ("displayName",))
+    if "regions" in model:
+        if not isinstance(model["regions"], list) or not model["regions"]:
+            issues.append(Diagnostic.at("invalid-hierarchy", ("regions",), "Model requires at least one region."))
+        else:
+            for idx, r in enumerate(model["regions"]):
+                check_region(r, ("regions", idx))
+    return issues
 
 
 def _elements(
@@ -135,9 +296,13 @@ def _schema_diagnostics(error):
 
 
 def _validate(model: object, elements) -> None:
-    diagnostics = dict.fromkeys(
-        item for error in _validator().iter_errors(model) for item in _schema_diagnostics(error)
-    )
+    validator = _validator()
+    if validator is not None:
+        diagnostics = dict.fromkeys(
+            item for error in validator.iter_errors(model) for item in _schema_diagnostics(error)
+        )
+    else:
+        diagnostics = dict.fromkeys(_fallback_validate_schema(model))
     if diagnostics:
         raise ModelError(*diagnostics)
 

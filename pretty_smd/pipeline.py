@@ -11,7 +11,15 @@ from src.layout.advanced import optimize
 from src.layout.engine import LayoutOptions, layout
 from src.layout.hybrid import optimize_hybrid
 from src.layout.quality import evaluate, model_index
-from src.model import MockConverterAdapter, transform_model, validate_model
+from src.model import (
+    MockConverterAdapter,
+    PAConverterAdapter,
+    Schema1ConverterAdapter,
+    UnresolvedPAError,
+    is_schema1_model,
+    transform_model,
+    validate_model,
+)
 from src.model.model import Diagnostic
 from src.renderer import render
 
@@ -97,14 +105,37 @@ def prepare_model(document, *, input_format="auto", case=None, adapter=None, uml
         if not isinstance(document, dict) or case not in document:
             raise InputError(f"Input case {case!r} was not found.")
         document = document[case]
-    if input_format not in ("auto", "smd", "mock", "pa"):
+    if input_format not in ("auto", "smd", "mock", "pa", "schema1"):
         raise InputError(f"Unknown input format {input_format!r}.")
-    if input_format == "pa" and adapter is None:
-        raise InputError("Raw Process Algebra needs a confirmed external Converter adapter.")
-    if adapter is not None or input_format in ("mock", "pa") or (
+
+    is_pa_envelope = (
+        isinstance(document, dict)
+        and isinstance(document.get("source"), str)
+        and ("metadata" in document or "preview" in document)
+    )
+    extra_warnings: list[Diagnostic] = []
+    if adapter is not None:
+        model = transform_model(document, adapter)
+        _bounded(model)
+    elif input_format == "pa" or (input_format == "auto" and (isinstance(document, str) or is_pa_envelope)):
+        try:
+            model = transform_model(document, PAConverterAdapter())
+        except UnresolvedPAError as exc:
+            raise InputError(f"Unresolved PA construct requires a confirmed external Converter adapter: {exc}") from exc
+        _bounded(model)
+        extra_warnings.append(
+            Diagnostic("pa-preview-profile", "", "PA input compiled with opt-in preview rules (O01-O18 remain open).", severity="warning")
+        )
+    elif input_format == "schema1" or (input_format == "auto" and is_schema1_model(document)):
+        model = transform_model(document, Schema1ConverterAdapter())
+        _bounded(model)
+        extra_warnings.append(
+            Diagnostic("schema1-adapted", "", "Schema 1.0 input adapted to Group F 0.1.0-draft SMD model.", severity="warning")
+        )
+    elif input_format == "mock" or (
         input_format == "auto" and isinstance(document, dict) and "kind" in document
     ):
-        model = transform_model(document, adapter if adapter is not None else MockConverterAdapter())
+        model = transform_model(document, MockConverterAdapter())
         _bounded(model)
     else:
         validate_model(document)
@@ -112,7 +143,7 @@ def prepare_model(document, *, input_format="auto", case=None, adapter=None, uml
     vertices, _, _, edges = model_index(model)
     if len(vertices) > max_vertices or len(edges) > max_edges:
         raise InputError(f"Model exceeds {max_vertices} vertices or {max_edges} transitions.")
-    warnings = validate_model(model, uml=uml) or ()
+    warnings = (*extra_warnings, *(validate_model(model, uml=uml) or ()))
     return model, warnings
 
 
