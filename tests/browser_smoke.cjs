@@ -123,9 +123,16 @@ async function checkApp(browser) {
   await page.locator("#generate").click();
   await page.locator("#diagnostic-list li").first().waitFor();
   assert.match(await page.locator("#diagnostic-list").textContent(), /Invalid JSON/);
-  await page.locator("#format").selectOption("pa");
-  assert.equal(await page.locator("#generate").isDisabled(), true);
+  await page.locator("#example").selectOption("pa-alternative");
+  assert.equal(await page.locator("#format").inputValue(), "pa");
   assert.equal(await page.locator("#pa-note").isVisible(), true);
+  const [paResponse] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith("/api/generate")),
+    page.locator("#generate").click(),
+  ]);
+  assert.equal(paResponse.status(), 200, await paResponse.text());
+  assert.equal(paResponse.request().postDataJSON().format, "pa");
+  await page.waitForFunction(() => document.querySelector("#status").textContent.includes("狀態機圖已生成"));
   await page.locator("#theme").click();
   assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
   await page.setViewportSize({width:390,height:844});
